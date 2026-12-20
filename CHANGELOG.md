@@ -10,34 +10,46 @@ user impact are not listed.
 
 ## [Unreleased]
 
-### 1.2.0
+## [1.2.0] — 2026-12-20
 
-- Text lists cache displayed rows without fetching every task and comment.
-  Run `cupt prefetch -n 5` to prepare details and notes for offline use.
-  Zero and negative limits now fail before starting a bulk prefetch.
-- Reuse short-lived identity, team, member, status and type lookups within
-  a profile and token. `status` and `profiles` still check credentials live.
-- Coordinate API pacing across local processes sharing a token, including
-  uploads. Honor rate-limit cooldowns and avoid repeating ambiguous POSTs.
-- Added offline `cupt usage [--json]` and global `--stats` for local REST
-  request counts, including retries.
+### Upgrade note for scripts
 
-- **Breaking for multi-profile scripts** — non-interactive ClickUp writes
-  without an explicit account exit 4 before any request. Set
-  `CUPT_PROFILE=<name>`. Existing explicit `CUPT_HOME` selections still win.
-- Added `cupt profiles add NAME` for interactive sign-in with a personal
-  token or OAuth. Named accounts live under `~/.cupt/profiles/NAME/`.
-  The default account stays in `~/.cupt/`.
-- Added `profiles`, global `--profile` and stderr write attribution. Suppress
-  the identity notice with `--quiet` or `CUPT_QUIET=1`.
-- Added verified `move` and `edit` commands. Both `add` and `edit` accept
-  Markdown via `-d` or `--description-file`, including stdin.
-- Fixed early list cutoffs. `-n` counts matches after filtering, defaults to
-  100 and warns on stderr about overflow. Closed tasks are requested from
-  ClickUp when selected. Partial lists preserve existing short IDs.
-- Prevented malformed authentication headers from exposing tokens in errors.
-- Added `show --brief`, `context --brief` and resolved `value_name` in raw
-  option fields. Updated agent examples, help and command suggestions.
+With multiple profiles configured, non-interactive ClickUp writes now exit
+4 before making any request unless you select an account. Set
+`CUPT_PROFILE=default` or another profile name in each script, or use
+`cupt --profile NAME COMMAND`. An explicit `CUPT_HOME` still takes precedence.
+
+### Added
+
+- `cupt profiles` lists accounts and sign-in errors. `cupt profiles add NAME`
+  sets up a personal token or OAuth in `~/.cupt/profiles/NAME/`. The default
+  account stays in `~/.cupt/`.
+- `cupt move` and `cupt edit` verify changes after writing. Both `add` and
+  `edit` accept Markdown via `-d` or `--description-file`, including stdin.
+- `show --brief` and `context --brief` provide compact task data. Raw option
+  fields now include a resolved `value_name`.
+- `cupt usage [--json]` reports local REST attempts per profile, including
+  retries. Global `--stats` reports each command's request count on stderr.
+
+### Changed
+
+- Successful writes identify the acting account on stderr. Use `--quiet`
+  or `CUPT_QUIET=1` to suppress the notice.
+- Text lists save the displayed rows without fetching details and comments
+  for every task. Use `cupt prefetch -n 5` to prepare five tasks for offline use.
+- cupt reuses short-lived identity, team, member, status and type lookups
+  within each profile and token. `status` and `profiles` still verify users live.
+- Local processes sharing a token coordinate request pacing and respect
+  rate-limit cooldowns, including uploads.
+
+### Fixed
+
+- `list -n` counts matches after filtering, defaults to 100 and warns on
+  stderr about overflow. Closed tasks are requested when selected. Partial
+  lists preserve existing short IDs.
+- Zero and negative limits fail before a bulk prefetch can start.
+- cupt avoids repeating POSTs after timeouts or server errors and prevents
+  malformed authentication headers from exposing tokens in errors.
 
 ## [1.1.0] — 2026-09-15
 
