@@ -3,6 +3,8 @@
 CUPT stands for "ClickUP Terminal," a command-line interface for accessing your tasks in ClickUp from the terminal or via your favorite AI-based tool.
 
 ## Features
+- **Verified changes** — `cupt move TASK review` validates the status on that list. `cupt edit TASK --due tomorrow` changes selected fields. Both check the saved task.
+- **Compact reads** — `cupt show TASK --brief` and `cupt context TASK --brief` return compact JSON. Add `--notes` for comments.
 - **Task listing** with deep paging, date filters, and subtask nesting (`↳`).
 - **Tag and team filters** — `cupt list --tag ai_ready --team MattTech` scopes to exactly what you're working on.
 - **Custom fields** — read and write them by name with `cupt field list|set|clear`, and query on them: `cupt list --field "Repo=astro-site" --sort size`. You never handle a field uuid.
@@ -17,7 +19,7 @@ CUPT stands for "ClickUP Terminal," a command-line interface for accessing your 
 - **Attachments** — list, download, and upload files on tasks.
 - **Flexible auth** — OAuth or Personal API Token.
 - **Offline support** — `cupt list` transparently caches what it just showed; `cupt show <id> --offline` works without a network. `cupt prefetch` populates the cache eagerly.
-- **JSON for everything scriptable** — `list`, `show`, `context`, `notes`, `statuses`, `teams`, `types`, `summary`, `work`, `add`, `status`, `field list`, and `dep list` all take `--json` for piping into `jq` or feeding an agent. The stateful helpers (`active`, `tags`, `time status`) stay human-only by design.
+- **JSON for everything scriptable** — `list`, `show`, `context`, `notes`, `statuses`, `teams`, `types`, `summary`, `work`, `add`, `move`, `edit`, `profiles`, `status`, `field list`, and `dep list` all take `--json` for piping into `jq` or feeding an agent. The stateful helpers (`active`, `tags`, `time status`) stay human-only by design.
 - **Agent skill bundled** — `skill/cupt-clickup/` is a portable SKILL.md that teaches Claude Code, OpenCode, Codex, and other agents how to drive cupt efficiently. See [For AI agents](#for-ai-agents) below.
 
 ## Installation
@@ -46,25 +48,48 @@ To make a local checkout available system-wide: `pipx install --force .`
 
 ## Multiple ClickUp accounts
 
-Everything `cupt` persists — your token, default workspace, caches, and the active task — lives in one directory, `~/.cupt` by default. Point `CUPT_HOME` somewhere else and you get a fully separate account on the same install:
+Use `cupt profiles` to see configured accounts and sign-in errors. Each account has its own token, workspace, caches, short IDs and active task. To set up and check a bot account, run
 
 ```bash
-export CUPT_HOME=~/.cupt-profiles/work
-cupt auth        # authenticates this profile only
+CUPT_HOME=~/.cupt-profiles/bot cupt auth
+cupt profiles --json
+cupt --profile bot status --json
+export CUPT_PROFILE=bot
 ```
 
-One install, three accounts, via shell functions:
+The CLI checks a nonempty `CUPT_HOME` first, then `--profile NAME`, then
+`CUPT_PROFILE`, then `~/.cupt` (named `default`). Named profiles have a
+`config.yaml` in `~/.cupt-profiles/NAME`. The older `~/.cupt-NAME` layout also works. If both directories exist,
+choose one by path with `CUPT_HOME`. The name `default` is reserved.
+Use `CUPT_HOME` for any other directory. A missing name exits 2 and lists
+available choices. An explicit home always wins, even over a command-line name.
+
+**Migration for 1.2** — With multiple profiles, a non-interactive ClickUp write
+without a selection exits 4 before any request. Set `CUPT_PROFILE=<name>` in
+each script or pass a global option such as `cupt --profile bot note TASK "Ready"`.
+Reads, dry runs and interactive use retain their defaults. A successful write
+reports the account and profile on stderr once. Silence that line with
+`--quiet` or `CUPT_QUIET=1`. On a 401 or 403, report the refused identity
+and check access before retrying.
+
+## Review and edit tasks
 
 ```bash
-# ~/.bashrc
-cupt_work()     { CUPT_HOME=~/.cupt-profiles/work     cupt "$@"; }
-cupt_client()   { CUPT_HOME=~/.cupt-profiles/client   cupt "$@"; }
-cupt_personal() { CUPT_HOME=~/.cupt-profiles/personal cupt "$@"; }
+cupt statuses TASK --json
+cupt move TASK review --dry-run
+cupt move TASK review --note "Tests passed" --json
+cupt edit TASK --name "Review findings" --assign me --due tomorrow --priority high
+cupt edit TASK --description-file - < details.md
+cupt add "Follow-up" --list LIST --description-file details.md
 ```
 
-Run `cupt auth` once per profile (`cupt_work auth`, `cupt_client auth`, …). Nothing is shared between them: `cupt_work start 1` doesn't change what `cupt_personal active` reports, and each profile caches its own workspace.
-
-`cupt status` tells you which account you're pointed at. Directories are created on first write, so you don't need to `mkdir` them ahead of time.
+Use the review status defined on each list for agent handoff. Humans can
+accept with `done`. The optional move note is sent only after verification.
+Both add and edit take Markdown via `-d` or `--description-file`. Editing
+replaces the entire description. Repeat `--assign` and `--unassign` with
+user IDs, emails, unique display names or `me`. Clear fields with `--no-due`
+and `--priority none`. See the [scripting contract](docs/agent-contract.md)
+for read-back failures, exit codes and JSON examples.
 
 ## Tutorial
 
@@ -177,13 +202,12 @@ cupt list --team <team> --tag <tag> --mine  # stack filters freely
 
 `--mine` is on by default. Add `--all` (or omit `--mine`) to see the whole workspace.
 
-**A note on `--team` performance.** ClickUp's API has no server-side filter for teams, so `cupt` has to walk extra pages to find matches. On big workspaces this can take tens of seconds for `--all --team`; local v1.0 verification against one real workspace measured about 31–37 seconds when the command hit the 10-page cap. After the table you'll see a footer like `(team filter: searched N pages in T.Ts)` so the cost is honest. For the fastest, most reliable results on large workspaces, pair the team filter with a discriminating tag — the tag narrows server-side before the team filter runs:
-
-```bash
-cupt list --team MattTech --tag ai_ready    # faster: server narrows first
-```
-
-If you see `hit page cap — pair with --tag for full coverage` in the footer, that's a hint that matches may exist on pages we didn't walk.
+`cupt list` returns up to 100 matches by default. Use `-n 250` for up to
+250. The CLI checks for more matches and warns on stderr if results were
+cut short. Team and custom-field filters can require many pages. Pair them
+with a selective server-side filter such as `--tag ready` when appropriate.
+Numeric `--sort` considers all matches before applying the limit.
+See [request costs](docs/performance.md).
 
 ### 6. Mark tasks complete — safely
 
@@ -214,13 +238,25 @@ cupt attach get <task-id> <selector>
 
 ### 8. Going offline
 
-Every `cupt list` invocation silently caches the tasks it just showed (plus their details and comments) for offline reads. When you know you're about to lose network, run:
+Text lists save the displayed rows for offline use. Neither text nor JSON lists fetch each task's details and comments. JSON leaves the previous list snapshot intact. Before going offline, choose how much to fetch.
 
 ```bash
-cupt prefetch                     # eagerly cache details for the current task set
+cupt prefetch -n 5                # cache details and comments for five tasks
 cupt list --offline               # later, on the plane
 cupt show <task-id> --offline
 ```
+
+For one task, run `cupt show <task-id> --notes` while online. A plain list snapshot only provides partial offline details.
+
+#### Check request costs
+
+```bash
+cupt --stats list --json          # count on stderr, task JSON on stdout
+cupt usage                        # today, past hour, past minute, top commands
+cupt --profile bot usage --json   # this profile only, no network
+```
+
+The totals cover local cupt CLI REST attempts, including retries and uploads. Other tools, MCP activity and other machines are outside this count. cupt paces commands that share a token and reuses short-lived metadata. Run `cupt config --clear-cache` to refresh cached names and definitions early. This also removes offline task data. [Request costs and cache lifetimes](docs/performance.md) explain the details.
 
 ### 9. Focus with `cupt work`
 
@@ -261,12 +297,15 @@ You now know enough to be productive. The command reference below is a quicker r
 | `cupt config --workspace-id <id>` | Override the default workspace |
 | `cupt teams` | List ClickUp teams (user-groups) in the workspace |
 | `cupt types [--json]` | List task types available to `cupt list --type`. Includes the default `Task` type, which ClickUp's own API omits. |
-| `cupt list [--overdue\|--today\|--week] [--tag X] [--no-tag X] [--team X] [--status X] [--list X] [--type X] [--field N=V] [--sort N] [--mine\|--all] [--json] [--offline]` | List tasks with stackable filters. `--field` ANDs across distinct names; `--status`, `--list` and `--type` OR. `--sort` orders by a numeric custom field before `--limit`. Interactive sessions get a `#` short-ID column. |
-| `cupt show [<id>] [--notes] [--json] [--offline]` | Full task details. Falls back to the active task when no ID is given. |
-| `cupt context [<id>] [--show-completed] [--json]` | Parent + sibling/subtask view. Falls back to active. |
+| `cupt profiles [--json]` | Discover profiles, users, workspaces and errors. |
+| `cupt move [<id>] STATUS [--note TEXT] [--dry-run] [--json]` | Change a list status by name. |
+| `cupt edit <id> [options] [--json]` | Change name, Markdown description, assignees, due date or priority. |
+| `cupt list [-n N] [--overdue\|--today\|--week] [--tag X] [--no-tag X] [--team X] [--status X] [--list X] [--type X] [--field N=V] [--sort N] [--mine\|--all] [--json] [--offline]` | List tasks with stackable filters. `--field` ANDs across distinct names; `--status`, `--list` and `--type` OR. `--sort` orders by a numeric custom field before `--limit`. Interactive sessions get a `#` short-ID column. |
+| `cupt show [<id>] [--notes] [--brief] [--json] [--offline]` | Full task details. Falls back to the active task when no ID is given. |
+| `cupt context [<id>] [--show-completed] [--brief] [--notes] [--json]` | Parent + sibling/subtask view. Falls back to active. |
 | `cupt statuses <id> [--list] [--json]` | Show available statuses for a task's list (or pass `--list <list-id>`) |
 | `cupt done [<id>] [--note "…"] [--dry-run]` | Mark complete; clears the active pointer on success. `--dry-run` previews the resolved status. |
-| `cupt add "<name>" [--list X] [--parent <id\|this>] [--blocks <id\|this>] [-d "…"] [--due …] [--tag X] [--json]` | Create a new task. Defaults: active task's list, you as assignee, no link. |
+| `cupt add "<name>" [--list X] [--parent <id\|this>] [--blocks <id\|this>] [-d "…"] [--description-file PATH] [--due …] [--tag X] [--json]` | Create a new task. Defaults: active task's list, you as assignee, no link. |
 | `cupt start <id>` / `cupt stop` / `cupt active` | Set / clear / show the session's active task (interactive only). |
 | `cupt work [--tag X] [--team X] [--today\|--overdue\|--week] [--json]` | Sequential focus mode: work, skip, complete, or quit one task at a time. |
 | `cupt summary [--all] [--json]` | Daily due/overdue/completed/time summary. |
@@ -276,6 +315,7 @@ You now know enough to be productive. The command reference below is a quicker r
 | `cupt time start [<id>]` / `cupt time stop` / `cupt time add [<id>] <dur>` / `cupt time status` | Time tracking. `start` and `add` fall back to the active task. |
 | `cupt note [<id>] "<text>"` / `cupt notes [<id>] [--json]` | Add or list comments; both fall back to the active task. |
 | `cupt attach list\|add\|get <id> [args]` | Attachment management |
+| `cupt usage [--json]` | Read local request totals for the selected profile. Put `--stats` before a command for its cost. |
 | `cupt prefetch` | Cache details for the current task set for offline use |
 | Global: `--interactive` / `--no-interactive`, `--lang`, `CUPT_INTERACTIVE=1\|0`, `CUPT_LANG` | Force interactive (short IDs + active task) or stateless mode. Default: enabled when stdout is a TTY. |
 | Global: `CUPT_HOME` | Directory holding config, caches, and state. Default `~/.cupt`. Set it per-shell to keep several ClickUp accounts apart — see [Multiple ClickUp accounts](#multiple-clickup-accounts). |
@@ -350,7 +390,7 @@ SKILL.md convention — how to use cupt efficiently. The skill is plain
 markdown with YAML frontmatter, so the same files work across agents; only
 the install path differs.
 
-Pick the line(s) that match the agent(s) you use:
+From the repository root, run the install line for your agent host.
 
 ```bash
 # Claude Code (user-scope — available in every project)
@@ -373,8 +413,7 @@ the user instead of failing silently. It does not attempt to install cupt
 itself — that's a user action.
 
 See `skill/cupt-clickup/examples.md` for the multi-step agent workflows
-the skill teaches (tagged work queues, team-scoped processing, safe
-multi-list completion, human handoff, empty-queue handling).
+the skill teaches, including profile selection, queue filtering and review handoff.
 
 ## A note on naming: workspace vs. team
 

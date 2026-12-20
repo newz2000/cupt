@@ -25,7 +25,7 @@ from cupt.services.task_service import TaskService
 from cupt.services.time_service import TimeService
 from cupt.services.type_service import TypeService
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __author__ = "Matthew Nuzum"
 __email__ = "matthew@nuzum.com"
 

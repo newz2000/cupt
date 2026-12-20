@@ -1,6 +1,6 @@
 import json
 import time
-from unittest.mock import ANY, MagicMock, call, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -112,8 +112,8 @@ def test_list_tasks_shows_parent_name(runner, mock_config, mock_client):
         assert "sub of" in result.output
 
 
-def test_list_tasks_triggers_background_cache(runner, mock_config, mock_client):
-    """cupt list silently seeds the detail cache after displaying results."""
+def test_list_tasks_caches_snapshot_only(runner, mock_config, mock_client):
+    """Only explicit prefetch or show should load task details."""
     with patch(
         "cupt.tasks.get_client_context", return_value=_ctx(mock_config, mock_client)
     ):
@@ -130,7 +130,10 @@ def test_list_tasks_triggers_background_cache(runner, mock_config, mock_client):
         result = runner.invoke(list_tasks_cmd)
         assert result.exit_code == 0
         assert "Task 1" in result.output
-        mock_config.save_task_detail.assert_called_once_with("t1", ANY)
+        mock_config.save_task_cache.assert_called_once()
+        mock_client.get_task.assert_not_called()
+        mock_client.get_task_comments.assert_not_called()
+        mock_config.save_task_detail.assert_not_called()
 
 
 def test_list_tasks_filter_by_tag(runner, mock_config, mock_client):
@@ -276,31 +279,29 @@ def test_list_tasks_no_team_no_footer(runner, mock_config, mock_client):
 def test_list_tasks_team_passes_filter_flag_to_service(
     runner, mock_config, mock_client
 ):
-    """--team triggers `teams_filter=True` on the service call so the
-    early-exit and page cap get the team-aware behavior."""
+    """Team names are passed through for per-page matching."""
     with patch(
         "cupt.tasks.get_client_context", return_value=_ctx(mock_config, mock_client)
     ), patch("cupt.tasks.TaskService") as svc_cls:
         svc = svc_cls.return_value
-        svc.list_tasks.return_value = []
+        svc.list_matches.return_value = []
         svc.last_pages_walked = 1
         runner.invoke(list_tasks_cmd, ["--team", "MattTech"])
-        _, kwargs = svc.list_tasks.call_args
-        assert kwargs["teams_filter"] is True
+        _, kwargs = svc.list_matches.call_args
+        assert kwargs["teams"] == ["MattTech"]
 
 
 def test_list_tasks_no_team_does_not_set_filter_flag(runner, mock_config, mock_client):
-    """Default path keeps teams_filter=False so plain queries don't pay
-    the extra-pagination cost."""
+    """The default path requests no team filter."""
     with patch(
         "cupt.tasks.get_client_context", return_value=_ctx(mock_config, mock_client)
     ), patch("cupt.tasks.TaskService") as svc_cls:
         svc = svc_cls.return_value
-        svc.list_tasks.return_value = []
+        svc.list_matches.return_value = []
         svc.last_pages_walked = 1
         runner.invoke(list_tasks_cmd, [])
-        _, kwargs = svc.list_tasks.call_args
-        assert kwargs["teams_filter"] is False
+        _, kwargs = svc.list_matches.call_args
+        assert kwargs["teams"] is None
 
 
 def test_list_tasks_team_stacks_with_tag(runner, mock_config, mock_client):
@@ -517,7 +518,7 @@ def test_list_tasks_sort_applies_before_limit(runner, mock_config, mock_client):
         ]
         result = runner.invoke(list_tasks_cmd, ["--sort", "size", "-n", "5", "--json"])
         assert result.exit_code == 0
-        data = json.loads(result.output)
+        data = json.loads(result.stdout)
         assert [t["id"] for t in data] == ["t0", "t1", "t2", "t3", "t4"]
 
 
@@ -545,25 +546,25 @@ def test_list_tasks_filter_by_list_name(runner, mock_config, mock_client):
         assert "Marketing Task" not in result.output
 
 
-def test_list_tasks_passes_statuses_and_deep_scan_to_service(
+def test_list_tasks_passes_statuses_and_fields_to_service(
     runner, mock_config, mock_client
 ):
-    """--field/--list turn on deep_scan the same way --team does, and
+    """--field is forwarded for per-page matching and
     --status is forwarded for the server-side filter."""
     with patch(
         "cupt.tasks.get_client_context", return_value=_ctx(mock_config, mock_client)
     ), patch("cupt.tasks.TaskService") as svc_cls:
         svc = svc_cls.return_value
-        svc.list_tasks.return_value = []
+        svc.list_matches.return_value = []
         svc.last_pages_walked = 1
         runner.invoke(
             list_tasks_cmd,
             ["--field", "Repo=astro-site", "--status", "to do"],
         )
-        _, kwargs = svc.list_tasks.call_args
+        _, kwargs = svc.list_matches.call_args
         assert kwargs["statuses"] == ["to do"]
-        assert kwargs["deep_scan"] is True
-        assert kwargs["teams_filter"] is False
+        assert kwargs["fields"] == {"Repo": "astro-site"}
+        assert kwargs["teams"] is None
 
 
 def test_list_tasks_tag_filters_stack(runner, mock_config, mock_client):
@@ -1263,24 +1264,21 @@ def test_list_tasks_type_filter_multiple_or_together(runner, mock_config, mock_c
         assert filters["custom_items[]"] == [3, 5]
 
 
-def test_list_tasks_type_filter_does_not_set_deep_scan(
-    runner, mock_config, mock_client
-):
+def test_list_tasks_type_filter_is_server_side(runner, mock_config, mock_client):
     """custom_items[] is a server-side filter (verified against the live
-    API, id 0 included), so --type must not trigger deep_scan the way
-    --field/--list/--team do."""
+    API, id 0 included), so --type does not require a local field filter."""
     with patch(
         "cupt.tasks.get_client_context", return_value=_ctx(mock_config, mock_client)
     ), patch("cupt.tasks.TaskService") as svc_cls:
         svc = svc_cls.return_value
-        svc.list_tasks.return_value = []
+        svc.list_matches.return_value = []
         svc.last_pages_walked = 1
         mock_client.get_custom_item_types.return_value = [
             {"id": 3, "name": "Person", "description": None}
         ]
         runner.invoke(list_tasks_cmd, ["--type", "Person"])
-        _, kwargs = svc.list_tasks.call_args
-        assert kwargs["deep_scan"] is False
+        _, kwargs = svc.list_matches.call_args
+        assert kwargs["fields"] is None
         assert kwargs["custom_item_ids"] == [3]
 
 

@@ -1,155 +1,65 @@
-# cupt Agent Workflow Examples
+# cupt 1.2 workflows
 
-These are multi-step workflows for AI agents. Assumes cupt is installed
-and authenticated (`cupt status` confirms). For command reference see SKILL.md.
-
----
-
-## 1. Process a tagged work queue
-
-The most common agent pattern: pull tasks with a specific tag, work each
-one, mark complete with a note.
+## Choose the account before working
 
 ```bash
-# 1. Preview the queue
-cupt list --tag ai_ready --json > /tmp/queue.json
-
-# 2. Inspect the queue before acting
-cat /tmp/queue.json | jq '.[] | {id: .id, name: .name, list: .list.name}'
-
-# 3. For each task: dry-run completion first
-cupt done <id> --dry-run      # confirms the status name for that task's list
-
-# 4. Complete with a note
-cupt done <id> --note "Completed by AI agent: <brief summary of what was done>"
+cupt profiles
+export CUPT_PROFILE=bot   # replace bot with the listed name
+cupt status --json
 ```
 
-Never extract the status name from step 3 and reuse it for other tasks.
-Each task may live in a different list with a different closed-status name.
-Call `cupt done` per task individually.
+Compare the user ID and workspace against the assignment. Check for an existing
+`CUPT_HOME` if the selected account differs. Stop and report any permission
+failure. Credentials are never a reason to switch accounts silently.
 
----
-
-## 2. Scope work to a specific team
-
-When an agent processes work delegated to a team (e.g. "AI Agent" in
-ClickUp), filter to only that team's tasks to avoid acting on work owned
-by humans.
+## Check request costs
 
 ```bash
-# Confirm the team name first (one-time setup check)
-cupt teams
-
-# List AI Agent tasks tagged ai_ready
-# Use --all because tasks assigned to a team (not a specific person)
-# do not match the default --mine filter.
-cupt list --all --tag ai_ready --team "AI Agent" --json
-
-# Stack with date filter for urgent items
-cupt list --all --tag ai_ready --team "AI Agent" --overdue --json
+cupt --stats list --json
+cupt usage --json
 ```
 
-Why `--all` and not the default `--mine`: in ClickUp, a task can be
-assigned to a team-as-group OR to specific users. `--mine` matches only
-tasks where the current user is in the individual assignees list. Team
-assignments live in a separate field, so `--mine --team` silently misses
-group-only assignments. `--all --team` catches both.
+The first command reports its cost on stderr. The second reads this profile’s
+local REST attempts offline, including retries. MCP and other clients have
+separate activity. Text lists save rows only. Fetch specific details with
+`cupt show t1 --notes` or prepare offline data with `cupt prefetch -n 5`.
 
----
-
-## 3. Inspect before acting
-
-Before modifying a task, pull full context. Avoid acting on stale or
-incomplete information.
+## Inspect a queue
 
 ```bash
-# Full task detail
-cupt show <id> --json
-
-# Check existing comments before adding a duplicate note
-cupt notes <id> --json
-
-# Check parent and sibling tasks before completing
-# (completing a subtask when the parent is blocked is usually wrong)
-cupt context <id> --json
+cupt teams --json
+cupt list --all --team "Engineering" --tag ready --field "Area=Web" --sort Size -n 250 --json
+cupt show t1 --brief --notes
+cupt context t1 --brief
+cupt dep list t1 --json
 ```
 
----
+Repeated tags require all names. Teams, lists, statuses and types each match
+any supplied choice. Group assignments can be absent from the default personal
+list. A numeric sort scans every page. Keep stderr visible for cutoff warnings.
+Use full task JSON to inspect raw values or unusually complex fields.
 
-## 4. Safe multi-task completion loop
-
-When completing multiple tasks from a filtered list, resolve each one
-independently. This shell pattern is safe across mixed-list results:
+## Create and edit
 
 ```bash
-# Extract IDs from a tagged queue
-TASK_IDS=$(cupt list --tag ai_ready --json | jq -r '.[].id')
-
-# Dry-run the whole batch first to spot unexpected status names
-for id in $TASK_IDS; do
-  echo "--- $id ---"
-  cupt done $id --dry-run
-done
+cupt add "Check links" --list list1 --parent t1 --description-file plan.md --json
+cupt edit t2 --assign me --unassign 123 --priority high --due tomorrow --json
+cupt edit t2 --description-file - < revised.md
+cupt edit t2 --no-due --priority none
 ```
 
-**STOP and read the dry-run output before continuing.** If any dry-run
-shows an unexpected resolved status (e.g. `"In Progress"` rather than a
-closed-type status like `"Done"` or `"Complete"`), that task's list
-lacks a proper closed-status configuration. Investigate before
-completing — marking it would change its state but not mark it closed.
+A description replaces the whole Markdown body. Resolve ambiguous names using
+a numeric user ID. Read the task again if verification fails before deciding
+whether any further write is needed.
 
-Only after the dry-run output looks correct:
+## Hand off for review
 
 ```bash
-for id in $TASK_IDS; do
-  cupt done $id --note "Processed in batch run $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-done
+cupt statuses t2 --json
+cupt move t2 review --dry-run
+cupt move t2 review --note "All links checked. Ready for acceptance." --json
 ```
 
----
-
-## 5. Add context before handing off to a human
-
-When an agent completes its portion of a task but a human needs to
-finish it, leave a structured note and re-tag rather than completing.
-
-```bash
-# Leave a handoff note
-cupt note <id> "AI completed: <what was done>. Needs human review: <what's needed>"
-
-# Remove the ai_ready tag, add a review tag
-cupt tag remove <id> ai_ready
-cupt tag add <id> needs_review
-```
-
-This keeps the task in a visible state for the human without marking it
-done prematurely.
-
----
-
-## 6. Handle an empty queue
-
-A common agent failure mode: zero tasks returned, agent panics or
-invents work. An empty result is a valid outcome.
-
-```bash
-cupt list --tag ai_ready --json
-# Returns []
-```
-
-Before escalating to the user, check the obvious causes:
-
-```bash
-# Tag spelling: list all tags currently in use
-cupt list --all --json | jq -r '.[] | .tags[]?.name' | sort -u
-
-# Try --all in case the work is assigned to a team rather than to you
-cupt list --all --tag ai_ready --json
-
-# Verify the team name spelling
-cupt teams
-```
-
-If all three pass and the queue is still empty, the agent has no work to
-do. Idle. Report the empty queue to the user. Do not fabricate tasks or
-act on stale instructions.
+Use the exact review status of that task's list. If the move succeeds and its
+comment fails, check existing comments and retry only the missing note.
+Leave closure to a human.

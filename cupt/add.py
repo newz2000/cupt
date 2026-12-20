@@ -23,10 +23,12 @@ from typing import Optional
 import click
 
 from cupt.context import get_client_context
+from cupt.edits import read_description
 from cupt.errors import EXIT_AUTH, EXIT_INVALID_INPUT, fail
 from cupt.i18n import _, format_message
 from cupt.resolver import IDResolutionError, resolve_task_id
 from cupt.state import StateManager
+from cupt.task_output import full_task
 from cupt.utils import (
     is_interactive,
     parse_due_date,
@@ -90,7 +92,12 @@ def _resolve_link_target(
         "task."
     ),
 )
-@click.option("--description", "-d", help="Task description")
+@click.option("--description", "-d", help="Task description in Markdown")
+@click.option(
+    "--description-file",
+    type=click.File("r", encoding="utf-8"),
+    help="Read Markdown from PATH or - for stdin",
+)
 @click.option(
     "--due",
     help=(
@@ -116,6 +123,7 @@ def add_cmd(
     parent: Optional[str],
     blocks: Optional[str],
     description: Optional[str],
+    description_file,
     due: Optional[str],
     tags,
     as_json: bool,
@@ -175,8 +183,9 @@ def add_cmd(
         except (TypeError, ValueError):
             pass  # fall through; ClickUp will create the task unassigned
 
-    if description:
-        payload["description"] = description
+    description = read_description(description, description_file)
+    if description is not None:
+        payload["markdown_content"] = description
 
     if due:
         try:
@@ -217,7 +226,7 @@ def add_cmd(
             )
 
     if as_json:
-        click.echo(json.dumps(created, indent=2))
+        click.echo(json.dumps(full_task(created), indent=2))
         return
 
     # Concise success line — capture should feel weightless.

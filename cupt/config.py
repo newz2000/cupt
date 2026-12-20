@@ -5,12 +5,14 @@ Configuration management for CUPT CLI
 import json
 import logging
 import os
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import yaml
 
 logger = logging.getLogger(__name__)
+_selected_home: ContextVar[Optional[Path]] = ContextVar("cupt_home", default=None)
 
 
 def cupt_home() -> Path:
@@ -27,7 +29,7 @@ def cupt_home() -> Path:
     override = os.environ.get("CUPT_HOME")
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".cupt"
+    return _selected_home.get() or Path.home() / ".cupt"
 
 
 class ConfigManager:
@@ -146,6 +148,8 @@ class ConfigManager:
             if k not in current:
                 current[k] = {}
             current = current[k]
+        if key == "auth.access_token" and current.get(keys[-1]) != value:
+            (self.config_dir / "metadata.sqlite3").unlink(missing_ok=True)
         current[keys[-1]] = value
         self.save_config(config)
 
@@ -171,7 +175,8 @@ class ConfigManager:
         os.chmod(self.cache_file, 0o600)
 
     def clear_cache(self):
-        """Delete all persistent cache files (parent names, task list, task details)."""
+        """Delete all persistent cache files (parent names, tasks, metadata)."""
+        (self.config_dir / "metadata.sqlite3").unlink(missing_ok=True)
         if self.cache_file.exists():
             self.cache_file.unlink()
         if self.task_cache_file.exists():

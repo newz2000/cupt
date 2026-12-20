@@ -1,6 +1,61 @@
 # Performance Notes
 
-v1.0 keeps performance work evidence-based.
+## List request costs in 1.2
+
+ClickUp returns up to 100 candidates per page. The CLI uses
+`TaskService.list_matches` and stops at a short page or after finding more
+than the requested number of matches. With no local exclusions, `-n 250`
+usually costs three task requests. The default 100 can require a second
+request to distinguish exactly 100 from a truncated result. Fetching all
+400 matches with `-n 1000` costs five requests including the empty final page.
+A cutoff warning goes to stderr even with JSON.
+
+Local tag exclusions, stacked tags, list names, teams, hidden subtasks and
+custom fields can require every page. Numeric `--sort` always scans to the
+end before slicing. Server filters such as status and tag reduce candidates.
+Type lookup costs one extra request on a cache miss. Text lists can also
+fetch missing parent names in batches. Neither output mode automatically
+fetches task details or comments.
+
+### Costs at the mocked HTTP boundary
+
+| Command | Before | With 1.2 request controls |
+| --- | ---: | ---: |
+| Text list, 50 tasks, one page, no missing parents | 101 | 1 |
+| JSON list, same tasks | 1 | 1 |
+| Move with note, same list and identity | 6 | 4 after first use |
+| Add a note, same identity | 2 | 1 after first use |
+
+A move still reads the current task, changes it and verifies the result before
+posting the note. Use `cupt prefetch -n 5` to opt into a list plus two calls
+per selected task for details and comments, plus any missing parents.
+Use `cupt --stats list` to measure
+your own query and `cupt usage` to find frequent commands.
+
+### Metadata and pacing
+
+Each profile stores metadata in a private `metadata.sqlite3` file keyed by
+credential fingerprint and resource. The identity used for attribution lasts
+24 hours. Workspace members, teams and list or space statuses last one hour.
+Type definitions last six hours. Missing member, status and type names trigger
+a refresh. `status` and `profiles` always check the user live. Use
+`cupt config --clear-cache` after a rename or permission change to discard
+cached metadata and offline data. Usage history and cooldowns survive.
+
+CLI processes under one OS account share per-token reservations in
+`~/.cache/cupt/limits.sqlite3` using a token fingerprint. The initial budget
+is 100 requests per minute. Server limit, remaining and reset headers refine
+it. cupt spaces the final 10% across the remaining window. HTTP 429 applies
+the longer of Retry-After and the reset delay, falling back to a minute.
+Each reservation waits up to 65 seconds before failing with an API error.
+A rejected request may be retried once. cupt never automatically repeats a
+POST after a timeout or server error. Library clients use response hints
+in memory without creating CLI state.
+
+## Earlier benchmarks
+
+The historical measurements below predate these changes. The bounded
+`TaskService.list_tasks` entry point retains its library defaults.
 
 ## `TaskService.list_tasks`
 

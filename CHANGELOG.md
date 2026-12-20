@@ -8,6 +8,34 @@ Entry style: each release lists user-visible changes grouped under
 (bug fixes), and **Removed** (deletions). Internal refactors with no
 user impact are not listed.
 
+## [Unreleased]
+
+### 1.2.0
+
+- Text lists cache displayed rows without fetching every task and comment.
+  Run `cupt prefetch -n 5` to prepare details and notes for offline use.
+  Zero and negative limits now fail before starting a bulk prefetch.
+- Reuse short-lived identity, team, member, status and type lookups within
+  a profile and token. `status` and `profiles` still check credentials live.
+- Coordinate API pacing across local processes sharing a token, including
+  uploads. Honor rate-limit cooldowns and avoid repeating ambiguous POSTs.
+- Added offline `cupt usage [--json]` and global `--stats` for local REST
+  request counts, including retries.
+
+- **Breaking for multi-profile scripts** — non-interactive ClickUp writes
+  without an explicit account exit 4 before any request. Set
+  `CUPT_PROFILE=<name>`. Existing explicit `CUPT_HOME` selections still win.
+- Added `profiles`, global `--profile` and stderr write attribution. Suppress
+  the identity notice with `--quiet` or `CUPT_QUIET=1`.
+- Added verified `move` and `edit` commands. Both `add` and `edit` accept
+  Markdown via `-d` or `--description-file`, including stdin.
+- Fixed early list cutoffs. `-n` counts matches after filtering, defaults to
+  100 and warns on stderr about overflow. Closed tasks are requested from
+  ClickUp when selected. Partial lists preserve existing short IDs.
+- Prevented malformed authentication headers from exposing tokens in errors.
+- Added `show --brief`, `context --brief` and resolved `value_name` in raw
+  option fields. Updated agent examples, help and command suggestions.
+
 ## [1.1.0] — 2026-09-15
 
 ### Added

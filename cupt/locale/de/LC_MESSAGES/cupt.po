@@ -35,7 +35,7 @@ msgstr ""
 msgid "(subtask of {parent_id})"
 msgstr ""
 
-msgid "(team filter: searched {pages} pages in {elapsed:.1f}s"
+msgid "(team filter: searched {pages} pages in {elapsed:.1f}s)"
 msgstr ""
 
 msgid "1. Go to: https://app.clickup.com/settings/apps"
@@ -60,9 +60,6 @@ msgid "4. Set redirect URL to: http://localhost:4321"
 msgstr ""
 
 msgid "5. Copy your Client ID and Client Secret"
-msgstr ""
-
-msgid "; hit page cap — pair with --tag for full coverage"
 msgstr ""
 
 msgid "API Token is required"
@@ -98,6 +95,9 @@ msgid ""
 msgstr ""
 
 msgid "Add a tag to a task"
+msgstr ""
+
+msgid "Add an assignee by ID, email, name or me (repeatable)"
 msgstr ""
 
 msgid ""
@@ -176,19 +176,25 @@ msgstr "CUPT - CLI zur Verwaltung von ClickUp-Aufgaben"
 msgid "Cached {cached_count}/{total} tasks for offline use."
 msgstr ""
 
+msgid "Cached list was truncated. Run online with a larger -n to refresh it."
+msgstr ""
+
 msgid "Choose authentication method:"
 msgstr ""
 
 msgid "Choose w, s, d, or q."
 msgstr ""
 
+msgid "Clear a custom field on a task"
+msgstr ""
+
 msgid "Clear authentication data"
 msgstr ""
 
-msgid "Clear persistent parent name cache"
+msgid "Clear the active task without marking it done."
 msgstr ""
 
-msgid "Clear the active task without marking it done."
+msgid "Cleared '{field}' on {task_id}"
 msgstr ""
 
 msgid "Client ID and Client Secret are required"
@@ -251,6 +257,9 @@ msgstr ""
 msgid "ERROR"
 msgstr ""
 
+msgid "Edit selected task fields and verify the saved values."
+msgstr ""
+
 msgid "Enable debug logging"
 msgstr ""
 
@@ -272,6 +281,9 @@ msgstr ""
 msgid "Exclude tasks with this tag (repeatable)"
 msgstr ""
 
+msgid "Failed to add dependency: {error}"
+msgstr ""
+
 msgid "Failed to add note: {error}"
 msgstr ""
 
@@ -279,6 +291,9 @@ msgid "Failed to add tag: {error}"
 msgstr ""
 
 msgid "Failed to add time entry: {error}"
+msgstr ""
+
+msgid "Failed to clear field: {error}"
 msgstr ""
 
 msgid "Failed to complete task: {error}"
@@ -296,6 +311,9 @@ msgstr ""
 msgid "Failed to fetch summary data: {error}"
 msgstr ""
 
+msgid "Failed to fetch task types: {error}"
+msgstr ""
+
 msgid "Failed to fetch task: {error}"
 msgstr ""
 
@@ -311,6 +329,12 @@ msgstr ""
 msgid "Failed to get user info: {error}"
 msgstr ""
 
+msgid "Failed to list dependencies: {error}"
+msgstr ""
+
+msgid "Failed to list fields: {error}"
+msgstr ""
+
 msgid "Failed to list notes: {error}"
 msgstr ""
 
@@ -323,7 +347,13 @@ msgstr ""
 msgid "Failed to refresh tokens: {error}"
 msgstr ""
 
+msgid "Failed to remove dependency: {error}"
+msgstr ""
+
 msgid "Failed to remove tag: {error}"
+msgstr ""
+
+msgid "Failed to set field: {error}"
 msgstr ""
 
 msgid "Failed to show context: {error}"
@@ -368,7 +398,13 @@ msgstr ""
 msgid "Include closed tasks"
 msgstr ""
 
+msgid "Include comments in compact context JSON"
+msgstr ""
+
 msgid "Include completed subtasks"
+msgstr ""
+
+msgid "Invalid --field {value!r}; expected NAME=VALUE."
 msgstr ""
 
 msgid "Invalid date"
@@ -386,9 +422,6 @@ msgstr ""
 msgid "Language code for CLI messages (for example: en, es)."
 msgstr ""
 
-msgid "Limit results"
-msgstr ""
-
 msgid "List"
 msgstr ""
 
@@ -399,10 +432,22 @@ msgid ""
 "REST URL is `/group` for historical reasons."
 msgstr ""
 
+msgid "List a task's custom fields"
+msgstr ""
+
 msgid "List all notes (comments) for a task. Falls back to the active task."
 msgstr ""
 
 msgid "List attachments on a task"
+msgstr ""
+
+msgid "List profile identities and errors as JSON"
+msgstr ""
+
+msgid "List profiles, their authenticated users and workspaces."
+msgstr ""
+
+msgid "List task types available for 'cupt list --type'.\n\nClickUp calls these \"custom items\" in its API and \"task types\" in its UI.\nA task's type is an integer on the task; this is how you learn what the\nintegers mean and what names `--type` accepts."
 msgstr ""
 
 msgid "List tasks with optional filters"
@@ -412,6 +457,9 @@ msgid "List, download, and upload task attachments"
 msgstr ""
 
 msgid "Logged out successfully"
+msgstr ""
+
+msgid "Make a task wait on another task"
 msgstr ""
 
 msgid "Make the new task a blocker on the given task (it will depend on the new one). Pass an ID, a short ID, or `this` to use the active task."
@@ -436,10 +484,16 @@ msgstr ""
 msgid "Max tasks to prefetch"
 msgstr ""
 
+msgid "Maximum matching tasks (default 100)"
+msgstr ""
+
 msgid "Maximum tasks to queue"
 msgstr ""
 
 msgid "Members"
+msgstr ""
+
+msgid "Move a task to a named list status, such as review."
 msgstr ""
 
 msgid "N/A"
@@ -450,6 +504,12 @@ msgstr ""
 
 msgid "Name"
 msgstr "Name"
+
+msgid "New due date using the same forms as add --due"
+msgstr ""
+
+msgid "New task name"
+msgstr ""
 
 msgid "No"
 msgstr ""
@@ -487,6 +547,9 @@ msgstr ""
 msgid "No callback arrived on this host."
 msgstr ""
 
+msgid "No custom fields on {task_id}"
+msgstr ""
+
 msgid "No date"
 msgstr ""
 
@@ -509,6 +572,9 @@ msgid "No relevant subtasks found."
 msgstr ""
 
 msgid "No statuses found for list {list_id}."
+msgstr ""
+
+msgid "No task types found in this workspace."
 msgstr ""
 
 msgid "No tasks found."
@@ -586,6 +652,18 @@ msgstr ""
 msgid "Only tasks due today"
 msgstr ""
 
+msgid "Only tasks in this list by name (repeatable; OR semantics)"
+msgstr ""
+
+msgid "Only tasks of this task type by name (repeatable; OR semantics). Run 'cupt types' to list available types. Server-side filter."
+msgstr ""
+
+msgid "Only tasks where custom field NAME equals VALUE (repeatable; AND semantics across distinct NAMEs)."
+msgstr ""
+
+msgid "Only tasks with this status name (repeatable; OR semantics)"
+msgstr ""
+
 msgid "Only tasks with this tag"
 msgstr ""
 
@@ -598,7 +676,16 @@ msgstr ""
 msgid "Opening browser for authentication..."
 msgstr ""
 
+msgid "Output as JSON"
+msgstr ""
+
 msgid "Output context as JSON"
+msgstr ""
+
+msgid "Output fields as JSON"
+msgstr ""
+
+msgid "Output identity and profile as JSON (pipeable)"
 msgstr ""
 
 msgid "Output notes as JSON"
@@ -614,6 +701,9 @@ msgid "Output raw task data as JSON (pipeable, no headers or background caching)
 msgstr ""
 
 msgid "Output raw team data as JSON"
+msgstr ""
+
+msgid "Output raw type data as JSON"
 msgstr ""
 
 msgid "Output summary data as JSON"
@@ -667,10 +757,28 @@ msgstr ""
 msgid "Port {port} is already in use"
 msgstr ""
 
+msgid "Post a comment after verifying the move"
+msgstr ""
+
 msgid "Pre-fetch task details and notes for offline use"
 msgstr ""
 
 msgid "Prefetching details for {count} tasks..."
+msgstr ""
+
+msgid "Preview the status change without writing"
+msgstr ""
+
+msgid "Print compact JSON for the task, parent, siblings and subtasks"
+msgstr ""
+
+msgid "Print compact task JSON, adding comments only with --notes"
+msgstr ""
+
+msgid "Print the move result as JSON"
+msgstr ""
+
+msgid "Print the updated task as JSON"
 msgstr ""
 
 msgid "Print the work queue as JSON"
@@ -679,13 +787,28 @@ msgstr ""
 msgid "Priority"
 msgstr ""
 
+msgid "Read Markdown from PATH or - for stdin"
+msgstr ""
+
 msgid "Rejected a sign-in callback that did not match this session. Nothing was saved — run `cupt auth` again."
 msgstr ""
 
 msgid "Remove a tag from a task"
 msgstr ""
 
+msgid "Remove a wait link between two tasks"
+msgstr ""
+
+msgid "Remove an assignee by ID, email, name or me (repeatable)"
+msgstr ""
+
+msgid "Remove the due date"
+msgstr ""
+
 msgid "Removed '{tag_name}' from {task_id}"
+msgstr ""
+
+msgid "Replace the description with Markdown"
 msgstr ""
 
 msgid "Replaced active task {task_id} — {name}"
@@ -712,13 +835,25 @@ msgstr ""
 msgid "Save path (default: original filename in current dir)"
 msgstr ""
 
+msgid "Select a named account (CUPT_HOME overrides --profile and CUPT_PROFILE)"
+msgstr ""
+
+msgid "Set '{field}' to '{display}' on {task_id}"
+msgstr ""
+
 msgid "Set Personal API Token (starts with pk_)"
+msgstr ""
+
+msgid "Set a custom field on a task"
 msgstr ""
 
 msgid "Set default list ID"
 msgstr ""
 
 msgid "Set default workspace ID"
+msgstr ""
+
+msgid "Set priority or clear with none"
 msgstr ""
 
 msgid "Show a daily summary: due today, overdue, completed, and time tracked."
@@ -771,6 +906,9 @@ msgstr ""
 msgid "Show the active task, if any."
 msgstr ""
 
+msgid "Show what a task is waiting on and what it blocks"
+msgstr ""
+
 msgid "Show workspace-wide summary instead of just your tasks"
 msgstr ""
 
@@ -781,6 +919,9 @@ msgid "Skip the browser and paste the redirect URL (for remote/SSH sessions)"
 msgstr ""
 
 msgid "Skipped: {task_id}"
+msgstr ""
+
+msgid "Sort results ascending by numeric custom field NAME (applied before --limit)"
 msgstr ""
 
 msgid "Space"
@@ -810,6 +951,9 @@ msgstr ""
 msgid "Stopped: {task_id} — {name}"
 msgstr ""
 
+msgid "Suppress write identity notices (CUPT_QUIET=1)"
+msgstr ""
+
 msgid "TIME TRACKED TODAY"
 msgstr ""
 
@@ -831,10 +975,16 @@ msgstr "Aufgabe"
 msgid "Task ID"
 msgstr ""
 
+msgid "Task ID this task waits on"
+msgstr ""
+
+msgid "Task ID to stop waiting on"
+msgstr ""
+
 msgid "Task created ({task_id}) but failed to add dependency on {blocks_id}: {error}"
 msgstr ""
 
-msgid "Task description"
+msgid "Task description in Markdown"
 msgstr ""
 
 msgid "Task {index}/{total}: {name}"
@@ -885,6 +1035,9 @@ msgstr ""
 msgid "Treat the argument as a list ID instead of a task ID."
 msgstr ""
 
+msgid "Type"
+msgstr ""
+
 msgid "Unassigned"
 msgstr ""
 
@@ -913,6 +1066,12 @@ msgid "Use workspace-wide tasks"
 msgstr ""
 
 msgid "User ID"
+msgstr ""
+
+msgid "View and edit custom fields on a task"
+msgstr ""
+
+msgid "View and manage task dependencies"
 msgstr ""
 
 msgid "WARN"
@@ -963,8 +1122,32 @@ msgstr ""
 msgid "`cupt {command}` is interactive-only (set CUPT_INTERACTIVE=1 to force, or pass --interactive)."
 msgstr ""
 
+msgid "showing {limit} of at least {count} tasks. Increase -n to fetch more."
+msgstr ""
+
 msgid "{prefix}{task_id}  {name}  · started {started_at}"
+msgstr ""
+
+msgid "{task_id} no longer waits on {waiting_on}"
+msgstr ""
+
+msgid "{task_id} now waits on {waiting_on}"
 msgstr ""
 
 msgid "✅ Timer is running"
 msgstr ""
+
+msgid "--type needs a network connection to refresh missing or expired task types."
+msgstr "--type benötigt eine Netzwerkverbindung, um fehlende oder abgelaufene Aufgabentypen zu aktualisieren."
+
+msgid "Clear cached names, task data and metadata"
+msgstr "Gespeicherte Namen, Aufgabendaten und Metadaten löschen"
+
+msgid "Print local request counts as JSON"
+msgstr "Lokale Anfragezahlen als JSON ausgeben"
+
+msgid "Report this command's API request count on stderr"
+msgstr "Anzahl der API-Anfragen dieses Befehls auf stderr ausgeben"
+
+msgid "Show this profile's local API requests without contacting ClickUp."
+msgstr "Lokale API-Anfragen dieses Profils ohne Verbindung zu ClickUp anzeigen."

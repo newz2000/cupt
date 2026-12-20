@@ -4,7 +4,9 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from cupt.api import ClickUpClient
+from cupt.exceptions import APIError
 from cupt.services.field_service import display_value
+from cupt.services.metadata import statuses as schema_statuses
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +104,91 @@ class TaskService:
                 pagination cap. Has the identical effect as `teams_filter`;
                 either flag (or both) enables deep scanning.
         """
+        deep = teams_filter or deep_scan
+        return self._collect(
+            workspace_id,
+            user_id,
+            overdue,
+            today,
+            week,
+            include_closed,
+            mine,
+            tags,
+            statuses,
+            custom_item_ids,
+            page_cap=max_pages if mine else (10 if deep else 5),
+            target=None if deep else 100,
+        )
+
+    def list_matches(
+        self,
+        workspace_id: str,
+        *,
+        limit: int,
+        user_id: Optional[str] = None,
+        overdue: bool = False,
+        today: bool = False,
+        week: bool = False,
+        include_closed: bool = False,
+        mine: bool = True,
+        tags: Optional[List[str]] = None,
+        statuses: Optional[List[str]] = None,
+        custom_item_ids: Optional[List[int]] = None,
+        excluded_tags: Optional[List[str]] = None,
+        teams: Optional[List[str]] = None,
+        list_names: Optional[List[str]] = None,
+        fields: Optional[Dict[str, str]] = None,
+        hide_subtasks: bool = False,
+        sort_field: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Collect matching pages, retaining overflow so callers can report truncation.
+
+        Unlike the bounded v1.1 library query, apply local filters on each page.
+        Numeric sorting needs the entire set. Otherwise look for one extra match.
+        """
+
+        def narrow(page):
+            if hide_subtasks:
+                page = [task for task in page if not task.get("parent")]
+            page = self.filter_by_tags(page, tags, excluded_tags)
+            page = self.filter_by_teams(page, teams)
+            page = self.filter_by_list_names(page, list_names)
+            return self.filter_by_fields(page, fields)
+
+        tasks = self._collect(
+            workspace_id,
+            user_id,
+            overdue,
+            today,
+            week,
+            include_closed,
+            mine,
+            tags,
+            statuses,
+            custom_item_ids,
+            page_cap=None,
+            target=None if sort_field else limit + 1,
+            narrow=narrow,
+        )
+        return self.sort_by_field(tasks, sort_field) if sort_field else tasks
+
+    def _collect(
+        self,
+        workspace_id,
+        user_id,
+        overdue,
+        today,
+        week,
+        include_closed,
+        mine,
+        tags,
+        statuses,
+        custom_item_ids,
+        *,
+        page_cap,
+        target,
+        narrow=None,
+    ):
         filters = self.get_filters(overdue, today, week)
 
         if mine and user_id:
@@ -126,60 +213,44 @@ class TaskService:
         if custom_item_ids is not None:
             filters["custom_items[]"] = list(custom_item_ids)
 
-        # `deep` collapses the original teams-only flag and the general
-        # `deep_scan` flag into one condition driving the pagination logic
-        # below, so both special case and general callers behave the same.
-        deep = teams_filter or deep_scan
+        if include_closed:
+            filters["include_closed"] = "true"
+        if narrow and not (overdue or today or week):
+            filters.update(order_by="due_date", reverse=False)
 
-        all_tasks: List[Dict[str, Any]] = []
-        page = 0
+        all_tasks = []
+        seen_ids = set()
         pages_walked = 0
-        # `mine` queries can walk deeper because the assignee filter already
-        # narrows the server-side set. Workspace-wide (`--all`) is more
-        # expensive per page, hence the lower default cap. Deep scanning
-        # gets a modest --all bump because the worst undercount we saw in
-        # benchmarks was on --all queries.
-        if not mine:
-            limit_pages = 10 if deep else 5
-        else:
-            limit_pages = max_pages
-
-        while page < limit_pages:
-            filters["page"] = page
-            tasks = self.client.get_workspace_tasks(workspace_id, filters)
+        while page_cap is None or pages_walked < page_cap:
+            page = self.client.get_workspace_tasks(
+                workspace_id, {**filters, "page": pages_walked}
+            )
             pages_walked += 1
-
-            if not tasks:
-                break
-
-            filtered = (
-                tasks
+            short_page = len(page) < 100
+            if narrow:
+                # Concurrent updates can shift page boundaries. Never count a
+                # task twice or walk an endlessly repeated full page.
+                unique = [t for t in page if t.get("id") not in seen_ids]
+                if not short_page and not unique:
+                    raise APIError(
+                        "ClickUp repeated a full task page. Retry the query."
+                    )
+                seen_ids.update(t["id"] for t in unique if "id" in t)
+                page = unique
+            candidates = (
+                page
                 if include_closed
                 else [
                     t
-                    for t in tasks
+                    for t in page
                     if t.get("status", {}).get("type") not in ("done", "closed")
                 ]
             )
-            all_tasks.extend(filtered)
-
-            # Without a deep scan, stop once we have 100 results — the
-            # caller's other filters are server-side and any further pages
-            # are wasted API calls. With a deep scan, keep walking: the
-            # client-side match runs after this function returns and may
-            # live on later pages.
-            if not deep and len(all_tasks) >= 100:
+            all_tasks.extend(narrow(candidates) if narrow else candidates)
+            if short_page or (target is not None and len(all_tasks) >= target):
                 break
-            if len(tasks) < 100:
-                break
-            page += 1
 
         self.last_pages_walked = pages_walked
-        logger.debug(
-            "list_tasks: fetched %d tasks over %d page(s)",
-            len(all_tasks),
-            pages_walked,
-        )
         all_tasks.sort(
             key=lambda t: (
                 t.get("due_date") is None,
@@ -430,6 +501,12 @@ class TaskService:
         Raises:
             ValueError: If the task's list ID cannot be determined.
         """
+        return self.resolve_statuses(task_id)
+
+    def resolve_statuses(
+        self, task_id: str, requested: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Resolve the task's current list and refresh a missing status choice."""
         task = self.client.get_task(task_id)
         list_obj = task.get("list") or {}
         list_id = list_obj.get("id")
@@ -437,11 +514,11 @@ class TaskService:
         if not list_id:
             raise ValueError(f"Could not find list for task {task_id}")
 
-        statuses = self.client.get_list_statuses(list_id)
+        statuses = schema_statuses(self.client, "list", list_id, requested)
         if not statuses:
             space_id = (task.get("space") or {}).get("id")
             if space_id:
-                statuses = self.client.get_space_statuses(space_id)
+                statuses = schema_statuses(self.client, "space", space_id, requested)
 
         target = next(
             (s["status"] for s in statuses if s.get("type") == "closed"), None
@@ -496,7 +573,32 @@ class TaskService:
         After the initial get_task() call, notes, parent, and children are
         fetched concurrently via ThreadPoolExecutor(max_workers=3).
         """
-        task = self.client.get_task(task_id)
+        return self._context(
+            task_id, workspace_id, show_completed, brief=False, include_notes=True
+        )
+
+    def get_brief_context(
+        self,
+        task_id: str,
+        workspace_id: str,
+        show_completed: bool = False,
+        include_notes: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        """Request Markdown, optional comments and both levels of related tasks."""
+        return self._context(
+            task_id,
+            workspace_id,
+            show_completed,
+            brief=True,
+            include_notes=include_notes,
+        )
+
+    def _context(self, task_id, workspace_id, show_completed, *, brief, include_notes):
+        task = (
+            self.client.get_task_markdown(task_id)
+            if brief
+            else self.client.get_task(task_id)
+        )
         if not task:
             return None
 
@@ -508,7 +610,7 @@ class TaskService:
 
         # Notes, parent, and children are independent — fetch them concurrently.
         def _fetch_notes():
-            return self.client.get_task_comments(task_id)
+            return self.client.get_task_comments(task_id) if include_notes else []
 
         def _fetch_parent():
             if not p_id:
@@ -518,31 +620,35 @@ class TaskService:
             except Exception:
                 return None
 
-        def _fetch_children():
-            return self.client.get_task_children(
-                workspace_id, target_parent, child_params
+        def _fetch_children(parent_id):
+            children = self.client.get_task_children(
+                workspace_id, parent_id, child_params
             )
-
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            fut_notes = executor.submit(_fetch_notes)
-            fut_parent = executor.submit(_fetch_parent)
-            fut_children = executor.submit(_fetch_children)
-
-        notes = fut_notes.result()
-        parent_task = fut_parent.result()
-        siblings = fut_children.result()
-
-        if not show_completed:
-            siblings = [
+            if show_completed:
+                return children
+            return [
                 s
-                for s in siblings
+                for s in children
                 if s.get("status", {}).get("type") not in ("done", "closed")
             ]
 
-        return {
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            fut_notes = executor.submit(_fetch_notes)
+            fut_parent = executor.submit(_fetch_parent)
+            fut_children = executor.submit(_fetch_children, target_parent)
+            subtasks = (
+                executor.submit(_fetch_children, task_id)
+                if brief and p_id
+                else fut_children
+            )
+
+        result = {
             "task": task,
-            "notes": notes,
-            "parent_task": parent_task,
-            "siblings": siblings,
+            "notes": fut_notes.result(),
+            "parent_task": fut_parent.result(),
+            "siblings": fut_children.result(),
             "is_subtask": bool(p_id),
         }
+        if brief:
+            result["subtasks"] = subtasks.result()
+        return result

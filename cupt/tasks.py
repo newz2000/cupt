@@ -9,9 +9,11 @@ from cupt.context import get_client_context
 from cupt.errors import EXIT_AUTH, EXIT_INVALID_INPUT, EXIT_NOT_FOUND, fail
 from cupt.i18n import _, format_message
 from cupt.resolver import IDResolutionError, resolve_task_id
+from cupt.services.metadata import statuses as schema_statuses
 from cupt.services.task_service import TaskService
 from cupt.services.type_service import TypeService
 from cupt.state import StateManager
+from cupt.task_output import brief_task, context_output, full_task
 from cupt.utils import (
     format_comment_author,
     format_comment_text,
@@ -45,28 +47,30 @@ def _name_column_width(verbose: bool, with_short: bool = False) -> Optional[int]
     return max(10, width - fixed)
 
 
-def _print_team_filter_footer(service, elapsed: float, mine: bool) -> None:
-    """Show how much work the --team filter cost, and hint when truncated.
+def _print_team_filter_footer(service, elapsed: float) -> None:
+    """Report the additional request cost for team filters."""
+    pages = service.last_pages_walked
+    if pages > 1:
+        click.echo(
+            format_message(
+                "(team filter: searched {pages} pages in {elapsed:.1f}s)",
+                pages=pages,
+                elapsed=elapsed,
+            ),
+            err=True,
+        )
 
-    Team filtering is client-side (ClickUp has no server-side group filter),
-    so we walk extra pages to widen the candidate set. Surfacing the cost
-    keeps the latency honest, and the cap-reached hint warns the user when
-    matches may still be missing on further pages.
-    """
-    pages = getattr(service, "last_pages_walked", 0)
-    if pages <= 1:
-        return  # snappy result; no need to clutter output
 
-    page_cap = 15 if mine else 10
-    msg = format_message(
-        "(team filter: searched {pages} pages in {elapsed:.1f}s",
-        pages=pages,
-        elapsed=elapsed,
-    )
-    if pages >= page_cap:
-        msg += _("; hit page cap — pair with --tag for full coverage")
-    msg += ")"
-    click.echo(msg, err=True)
+def _limit_results(tasks, limit):
+    if len(tasks) > limit:
+        print_warning(
+            format_message(
+                "showing {limit} of at least {count} tasks. Increase -n to fetch more.",
+                limit=limit,
+                count=len(tasks),
+            )
+        )
+    return tasks[:limit]
 
 
 def _separator_width(verbose: bool) -> int:
@@ -181,7 +185,12 @@ def _print_active_footer(state: StateManager) -> None:
 @click.option("--overdue", is_flag=True, help="Show overdue tasks")
 @click.option("--today", is_flag=True, help="Show tasks due today")
 @click.option("--week", is_flag=True, help="Show tasks due this week")
-@click.option("-n", "--limit", type=int, help="Limit results")
+@click.option(
+    "-n",
+    "--limit",
+    type=click.IntRange(min=1),
+    help="Maximum matching tasks (default 100)",
+)
 @click.option("--verbose", is_flag=True, help="Show extra info")
 @click.option("--workspace-id", help="Override workspace ID")
 @click.option("--include-closed", is_flag=True, help="Include closed tasks")
@@ -424,17 +433,10 @@ def list_tasks(
                 fail(str(e), code=EXIT_INVALID_INPUT)
 
         service = TaskService(client)
-        team_filter_active = bool(teams)
-        # Any client-side filter (fields, list names, or teams) can't see
-        # past the 100-task pagination cap unless we tell list_tasks to
-        # keep walking — same reasoning as the original team-only case.
-        # --type is deliberately excluded: custom_items[] is a server-side
-        # filter (verified against the live API, id 0 included), so it
-        # doesn't starve under the pagination cap the way fields/list/teams
-        # do.
-        deep_scan_active = bool(field_filters) or bool(list_names) or bool(teams)
+        limit = limit or 100
         list_start = time.perf_counter()
-        tasks = service.list_tasks(
+        tasks = service.list_matches(
+            limit=limit,
             workspace_id=active_workspace_id,
             user_id=user_id,
             overdue=overdue,
@@ -443,9 +445,13 @@ def list_tasks(
             include_closed=include_closed,
             mine=mine,
             tags=list(tags) if tags else None,
-            teams_filter=team_filter_active,
+            teams=list(teams) or None,
+            excluded_tags=list(no_tags) or None,
+            list_names=list(list_names) or None,
+            fields=field_filters,
+            hide_subtasks=hide_subtasks,
+            sort_field=sort_field,
             statuses=list(statuses) if statuses else None,
-            deep_scan=deep_scan_active,
             custom_item_ids=custom_item_ids,
         )
         list_elapsed = time.perf_counter() - list_start
@@ -454,38 +460,24 @@ def list_tasks(
             if as_json:
                 click.echo("[]")
             else:
-                print_warning(_("No active tasks found matching criteria."))
+                if (
+                    tags
+                    or no_tags
+                    or teams
+                    or list_names
+                    or field_filters
+                    or hide_subtasks
+                ):
+                    print_warning(_("No tasks matched the filter."))
+                else:
+                    print_warning(_("No active tasks found matching criteria."))
             return []
 
-        if hide_subtasks:
-            tasks = [t for t in tasks if not t.get("parent")]
-
-        tasks = _filter_by_tags(tasks, tags, no_tags)
-
-        if teams:
-            tasks = TaskService.filter_by_teams(tasks, required=list(teams))
-
-        if list_names:
-            tasks = TaskService.filter_by_list_names(tasks, required=list(list_names))
-
-        if field_filters:
-            tasks = TaskService.filter_by_fields(tasks, required=field_filters)
-
-        if not tasks:
-            if as_json:
-                click.echo("[]")
-            else:
-                print_warning(_("No tasks matched the filter."))
-            return []
-
-        if sort_field:
-            tasks = TaskService.sort_by_field(tasks, sort_field)
-
-        if limit:
-            tasks = tasks[:limit]
+        truncated = len(tasks) > limit
+        tasks = _limit_results(tasks, limit)
 
         if as_json:
-            click.echo(json.dumps(tasks, indent=2))
+            click.echo(json.dumps([full_task(t) for t in tasks], indent=2))
             return tasks
 
         # Resolve parent names for subtasks (persistent cache).
@@ -499,6 +491,7 @@ def list_tasks(
         config.save_task_cache(
             {
                 "tasks": tasks,
+                "truncated": truncated,
                 "workspace_id": active_workspace_id,
                 "timestamp": time.time(),
             }
@@ -511,86 +504,38 @@ def list_tasks(
         state: Optional[StateManager] = None
         if is_interactive() and mine and not as_json:
             state = StateManager()
-            full_sync = not (overdue or today or week)
+            full_sync = not any(
+                (
+                    overdue,
+                    today,
+                    week,
+                    truncated,
+                    include_closed,
+                    hide_subtasks,
+                    tags,
+                    no_tags,
+                    teams,
+                    fields,
+                    statuses,
+                    list_names,
+                    type_names,
+                    workspace_id,
+                )
+            )
             short_map = state.reconcile(tasks, full_sync=full_sync)
 
         _render_task_list(tasks, verbose, parent_cache, short_map=short_map)
 
-        if team_filter_active:
-            _print_team_filter_footer(service, list_elapsed, mine)
+        if teams:
+            _print_team_filter_footer(service, list_elapsed)
 
         if state is not None:
             _print_active_footer(state)
-
-        # Transparently seed detail cache while the user reads the list.
-        _background_cache_tasks(client, config, tasks)
 
         return tasks
 
     except Exception as e:
         fail(format_message("Failed to list tasks: {error}", error=e), e)
-
-
-def _background_cache_tasks(client, config, tasks, timeout: float = 2.0) -> int:
-    """
-    Fetch full task details concurrently after the list is displayed.
-    Returns within `timeout` seconds, saving whatever completes.
-    Any in-flight API calls that finish after the deadline are discarded.
-    """
-    task_ids = [t["id"] for t in tasks]
-    parent_ids = list({t["parent"] for t in tasks if t.get("parent")} - set(task_ids))
-    all_detail_ids = task_ids + parent_ids
-
-    executor = ThreadPoolExecutor(max_workers=8)
-    detail_futures = {
-        tid: executor.submit(client.get_task, tid) for tid in all_detail_ids
-    }
-    comment_futures = {
-        tid: executor.submit(client.get_task_comments, tid) for tid in task_ids
-    }
-
-    deadline = time.time() + timeout
-    cached_count = 0
-    now = time.time()
-
-    for task_id in task_ids:
-        remaining = deadline - time.time()
-        if remaining <= 0:
-            break
-
-        try:
-            detail = detail_futures[task_id].result(timeout=remaining)
-        except Exception:
-            continue  # detail failed or timed out — skip this task
-
-        remaining = deadline - time.time()
-        try:
-            comments = comment_futures[task_id].result(timeout=max(0.0, remaining))
-        except Exception:
-            comments = []
-
-        parent_id = detail.get("parent")
-        parent = None
-        if parent_id and parent_id in detail_futures:
-            remaining = deadline - time.time()
-            try:
-                parent = detail_futures[parent_id].result(timeout=max(0.0, remaining))
-            except Exception:
-                pass
-
-        config.save_task_detail(
-            task_id,
-            {
-                "task": detail,
-                "parent": parent,
-                "comments": comments,
-                "cached_at": now,
-            },
-        )
-        cached_count += 1
-
-    executor.shutdown(wait=False, cancel_futures=True)
-    return cached_count
 
 
 def _list_tasks_offline(
@@ -627,6 +572,10 @@ def _list_tasks_offline(
             )
         return []
 
+    if cached.get("truncated"):
+        print_warning(
+            _("Cached list was truncated. Run online with a larger -n to refresh it.")
+        )
     if not as_json:
         age_minutes = (time.time() - cached.get("timestamp", 0)) / 60
         if age_minutes > 60:
@@ -673,10 +622,7 @@ def _list_tasks_offline(
     if list_names:
         tasks = TaskService.filter_by_list_names(tasks, required=list(list_names))
     if type_names:
-        # Resolving a type name to its id still costs an API call — the
-        # workspace's type definitions aren't part of the offline cache —
-        # so --offline --type degrades cleanly instead of silently
-        # matching nothing when there's no network to resolve it.
+        # Refresh expired or missing definitions, even for a cached snapshot.
         try:
             custom_item_ids = _resolve_type_names(client, workspace_id, type_names)
         except ValueError as e:
@@ -684,8 +630,7 @@ def _list_tasks_offline(
         except Exception:
             fail(
                 _(
-                    "--type needs a network connection to resolve type "
-                    "names (the type list isn't part of the offline cache)."
+                    "--type needs a network connection to refresh missing or expired task types."
                 ),
                 code=EXIT_INVALID_INPUT,
             )
@@ -708,11 +653,10 @@ def _list_tasks_offline(
     if sort_field:
         tasks = TaskService.sort_by_field(tasks, sort_field)
 
-    if limit:
-        tasks = tasks[:limit]
+    tasks = _limit_results(tasks, limit or 100)
 
     if as_json:
-        click.echo(json.dumps(tasks, indent=2))
+        click.echo(json.dumps([full_task(t) for t in tasks], indent=2))
         return tasks
 
     # Offline mode reuses the already-tracked short IDs (no reconciliation —
@@ -750,13 +694,18 @@ def _list_tasks_offline(
     is_flag=True,
     help="Output raw task data as JSON (always includes parent + comments)",
 )
-def show_task_cmd(task_id, notes, offline, as_json):
+@click.option(
+    "--brief",
+    is_flag=True,
+    help="Print compact task JSON, adding comments only with --notes",
+)
+def show_task_cmd(task_id, notes, offline, as_json, brief):
     """Show detailed task information. Falls back to the active task."""
     try:
         task_id = resolve_task_id(task_id)
     except IDResolutionError as e:
         fail(str(e), e)
-    return show_task(task_id, notes, offline, as_json)
+    return show_task(task_id, notes, offline, as_json, brief)
 
 
 def show_task(
@@ -764,6 +713,7 @@ def show_task(
     include_notes: bool = False,
     offline: bool = False,
     as_json: bool = False,
+    brief: bool = False,
 ):
     """Display full details for a single task."""
     config, client, workspace_id = get_client_context(need_workspace=False)
@@ -771,14 +721,15 @@ def show_task(
         return
 
     if offline:
-        return _show_task_offline(config, task_id, include_notes, as_json)
+        return _show_task_offline(config, task_id, include_notes, as_json, brief)
 
     try:
-        task = client.get_task(task_id)
+        task = client.get_task_markdown(task_id) if brief else client.get_task(task_id)
 
         if not task:
-            if as_json:
+            if as_json or brief:
                 click.echo("null")
+                return
             else:
                 fail(
                     format_message("Task {task_id} not found", task_id=task_id),
@@ -797,10 +748,8 @@ def show_task(
                 return None
 
         def _fetch_type_name():
-            # Only the default (id 0 / missing) type is free — resolving
-            # any other type name costs an API call, so ordinary tasks
-            # (the vast majority) never pay for it.
-            if type_id is None or type_id == 0 or not workspace_id:
+            # Ordinary tasks don't need the workspace type catalog.
+            if brief or type_id is None or type_id == 0 or not workspace_id:
                 return None
             try:
                 return TypeService(client).name_for(workspace_id, type_id)
@@ -814,7 +763,7 @@ def show_task(
             fut_type = executor.submit(_fetch_type_name)
             fut_notes = (
                 executor.submit(client.get_task_comments, task_id)
-                if include_notes or as_json
+                if include_notes or (as_json and not brief)
                 else None
             )
 
@@ -822,23 +771,40 @@ def show_task(
         type_name = fut_type.result()
         comments = fut_notes.result() if fut_notes is not None else []
 
-        # Always save to detail cache so --offline works next time.
+        # A lightweight read must not evict comments or make old notes look fresh.
+        cached_at = time.time()
+        if fut_notes is None:
+            previous = config.load_task_detail(task_id) or {}
+            comments = previous.get("comments", [])
+            if comments:
+                cached_at = previous.get("cached_at", cached_at)
+
         config.save_task_detail(
             task_id,
             {
                 "task": task,
                 "parent": parent_task,
                 "comments": comments,
-                "cached_at": time.time(),
+                "cached_at": cached_at,
             },
         )
+
+        if brief:
+            click.echo(
+                json.dumps(
+                    brief_task(task, parent_task, comments if include_notes else None),
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
+            return
 
         if as_json:
             click.echo(
                 json.dumps(
                     {
-                        "task": task,
-                        "parent": parent_task,
+                        "task": full_task(task),
+                        "parent": full_task(parent_task),
                         "comments": comments,
                         "type_name": type_name,
                     },
@@ -929,18 +895,33 @@ def _display_task(
 
 
 def _show_task_offline(
-    config, task_id: str, include_notes: bool, as_json: bool = False
+    config,
+    task_id: str,
+    include_notes: bool,
+    as_json: bool = False,
+    brief: bool = False,
 ):
     """Display task from local cache without any API calls."""
     cached = config.load_task_detail(task_id)
 
     if cached:
+        if brief:
+            click.echo(
+                json.dumps(
+                    brief_task(
+                        cached["task"],
+                        cached.get("parent"),
+                        cached.get("comments", []) if include_notes else None,
+                    )
+                )
+            )
+            return
         if as_json:
             click.echo(
                 json.dumps(
                     {
-                        "task": cached["task"],
-                        "parent": cached.get("parent"),
+                        "task": full_task(cached["task"]),
+                        "parent": full_task(cached.get("parent")),
                         "comments": cached.get("comments", []),
                     },
                     indent=2,
@@ -969,9 +950,17 @@ def _show_task_offline(
             (t for t in list_cached.get("tasks", []) if t["id"] == task_id), None
         )
         if task:
+            if brief:
+                click.echo(
+                    json.dumps(brief_task(task, None, [] if include_notes else None))
+                )
+                return
             if as_json:
                 click.echo(
-                    json.dumps({"task": task, "parent": None, "comments": []}, indent=2)
+                    json.dumps(
+                        {"task": full_task(task), "parent": None, "comments": []},
+                        indent=2,
+                    )
                 )
                 return
             age_minutes = (time.time() - list_cached.get("timestamp", 0)) / 60
@@ -985,7 +974,7 @@ def _show_task_offline(
             _display_task(task, None, [], include_notes)
             return
 
-    if as_json:
+    if as_json or brief:
         click.echo("null")
         return
     print_error(
@@ -1003,7 +992,7 @@ def _show_task_offline(
 
 
 @click.command(name="prefetch")
-@click.option("-n", "--limit", type=int, help="Max tasks to prefetch")
+@click.option("-n", "--limit", type=click.IntRange(min=1), help="Max tasks to prefetch")
 @click.option("--workspace-id", help="Override workspace ID")
 def prefetch_cmd(limit, workspace_id):
     """Pre-fetch task details and notes for offline use"""
@@ -1220,7 +1209,7 @@ def show_statuses(identifier: str, is_list: bool = False, as_json: bool = False)
         if is_list:
             list_id = identifier
             list_name: Optional[str] = None
-            statuses = client.get_list_statuses(list_id)
+            statuses = schema_statuses(client, "list", list_id)
             # Resolve the would-be target using the same rules done uses.
             target = next(
                 (s["status"] for s in statuses if s.get("type") == "closed"), None
@@ -1289,17 +1278,27 @@ def show_statuses(identifier: str, is_list: bool = False, as_json: bool = False)
 @click.argument("task_id", required=False)
 @click.option("--show-completed", is_flag=True, help="Include completed subtasks")
 @click.option("--json", "as_json", is_flag=True, help="Output context as JSON")
-def context_cmd(task_id, show_completed, as_json):
+@click.option(
+    "--brief",
+    is_flag=True,
+    help="Print compact JSON for the task, parent, siblings and subtasks",
+)
+@click.option("--notes", is_flag=True, help="Include comments in compact context JSON")
+def context_cmd(task_id, show_completed, as_json, brief, notes):
     """Show task context (parent, siblings, subtasks). Falls back to active task."""
     try:
         task_id = resolve_task_id(task_id)
     except IDResolutionError as e:
         fail(str(e), e)
-    return show_context(task_id, show_completed, as_json)
+    return show_context(task_id, show_completed, as_json, brief, notes)
 
 
 def show_context(
-    task_id: str, show_completed: bool = False, as_json: bool = False
+    task_id: str,
+    show_completed: bool = False,
+    as_json: bool = False,
+    brief: bool = False,
+    notes: bool = False,
 ) -> None:
     """Display a task's parent, notes, and siblings/subtasks."""
     _config, client, workspace_id = get_client_context()
@@ -1308,15 +1307,25 @@ def show_context(
 
     try:
         service = TaskService(client)
-        ctx = service.get_task_context(task_id, workspace_id, show_completed)
+        ctx = (
+            service.get_brief_context(task_id, workspace_id, show_completed, notes)
+            if brief
+            else service.get_task_context(task_id, workspace_id, show_completed)
+        )
         if not ctx:
             fail(
                 format_message("Task {task_id} not found", task_id=task_id),
                 code=EXIT_NOT_FOUND,
             )
 
-        if as_json:
-            click.echo(json.dumps(ctx, indent=2))
+        if as_json or brief:
+            click.echo(
+                json.dumps(
+                    context_output(ctx, brief, notes),
+                    indent=None if brief else 2,
+                    ensure_ascii=False,
+                )
+            )
             return
 
         task = ctx["task"]

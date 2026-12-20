@@ -35,8 +35,8 @@ msgstr "(bloquea {blocks_id})"
 msgid "(subtask of {parent_id})"
 msgstr "(subtarea de {parent_id})"
 
-msgid "(team filter: searched {pages} pages in {elapsed:.1f}s"
-msgstr "(filtro de equipo: buscó {pages} páginas en {elapsed:.1f}s"
+msgid "(team filter: searched {pages} pages in {elapsed:.1f}s)"
+msgstr "(filtro de equipo: se buscaron {pages} páginas en {elapsed:.1f}s)"
 
 msgid "1. Go to: https://app.clickup.com/settings/apps"
 msgstr "1. Ve a: https://app.clickup.com/settings/apps"
@@ -61,9 +61,6 @@ msgstr "4. Establece la URL de redirección en: http://localhost:4321"
 
 msgid "5. Copy your Client ID and Client Secret"
 msgstr "5. Copia tu Client ID y Client Secret"
-
-msgid "; hit page cap — pair with --tag for full coverage"
-msgstr "; alcanzó el límite de páginas; combínalo con --tag para cobertura completa"
 
 msgid "API Token is required"
 msgstr "El token de API es obligatorio"
@@ -113,6 +110,9 @@ msgstr ""
 
 msgid "Add a tag to a task"
 msgstr "Agregar una etiqueta a una tarea"
+
+msgid "Add an assignee by ID, email, name or me (repeatable)"
+msgstr "Añadir responsable por ID, correo, nombre o me (repetible)"
 
 msgid ""
 "Add manual time entry to a task.\n"
@@ -197,20 +197,26 @@ msgstr "CUPT - CLI de gestión de tareas de ClickUp"
 msgid "Cached {cached_count}/{total} tasks for offline use."
 msgstr "Se guardaron {cached_count}/{total} tareas para uso sin conexión."
 
+msgid "Cached list was truncated. Run online with a larger -n to refresh it."
+msgstr "La lista en caché está incompleta. Actualízala en línea con un valor de -n mayor."
+
 msgid "Choose authentication method:"
 msgstr "Elige el método de autenticación:"
 
 msgid "Choose w, s, d, or q."
 msgstr "Elige w, s, d o q."
 
+msgid "Clear a custom field on a task"
+msgstr "Borrar un campo personalizado de una tarea"
+
 msgid "Clear authentication data"
 msgstr "Borrar datos de autenticación"
 
-msgid "Clear persistent parent name cache"
-msgstr "Borrar la caché persistente de nombres de tareas padre"
-
 msgid "Clear the active task without marking it done."
 msgstr "Borra la tarea activa sin marcarla como completada."
+
+msgid "Cleared '{field}' on {task_id}"
+msgstr "Se borró '{field}' en {task_id}"
 
 msgid "Client ID and Client Secret are required"
 msgstr "Client ID y Client Secret son obligatorios"
@@ -272,6 +278,9 @@ msgstr "Fecha de vencimiento: today, tomorrow, +Nd, +Nw, +Nh, YYYY-MM-DD, YYYY-M
 msgid "ERROR"
 msgstr "ERROR"
 
+msgid "Edit selected task fields and verify the saved values."
+msgstr "Editar campos de la tarea y verificar los valores guardados."
+
 msgid "Enable debug logging"
 msgstr "Activar registro de depuración"
 
@@ -293,6 +302,9 @@ msgstr "Est."
 msgid "Exclude tasks with this tag (repeatable)"
 msgstr "Excluir tareas con esta etiqueta (repetible)"
 
+msgid "Failed to add dependency: {error}"
+msgstr "No se pudo añadir la dependencia: {error}"
+
 msgid "Failed to add note: {error}"
 msgstr "No se pudo agregar la nota: {error}"
 
@@ -301,6 +313,9 @@ msgstr "No se pudo agregar la etiqueta: {error}"
 
 msgid "Failed to add time entry: {error}"
 msgstr "No se pudo agregar la entrada de tiempo: {error}"
+
+msgid "Failed to clear field: {error}"
+msgstr "No se pudo borrar el campo: {error}"
 
 msgid "Failed to complete task: {error}"
 msgstr "No se pudo completar la tarea: {error}"
@@ -317,6 +332,9 @@ msgstr "No se pudieron obtener los estados: {error}"
 msgid "Failed to fetch summary data: {error}"
 msgstr "No se pudieron obtener los datos del resumen: {error}"
 
+msgid "Failed to fetch task types: {error}"
+msgstr "No se pudieron obtener los tipos de tarea: {error}"
+
 msgid "Failed to fetch task: {error}"
 msgstr "No se pudo obtener la tarea: {error}"
 
@@ -332,6 +350,12 @@ msgstr "No se pudo obtener el estado del temporizador: {error}"
 msgid "Failed to get user info: {error}"
 msgstr "No se pudo obtener información del usuario: {error}"
 
+msgid "Failed to list dependencies: {error}"
+msgstr "No se pudieron listar las dependencias: {error}"
+
+msgid "Failed to list fields: {error}"
+msgstr "No se pudieron listar los campos: {error}"
+
 msgid "Failed to list notes: {error}"
 msgstr "No se pudieron listar las notas: {error}"
 
@@ -344,8 +368,14 @@ msgstr "No se pudo buscar la tarea: {error}"
 msgid "Failed to refresh tokens: {error}"
 msgstr "No se pudieron actualizar los tokens: {error}"
 
+msgid "Failed to remove dependency: {error}"
+msgstr "No se pudo eliminar la dependencia: {error}"
+
 msgid "Failed to remove tag: {error}"
 msgstr "No se pudo quitar la etiqueta: {error}"
+
+msgid "Failed to set field: {error}"
+msgstr "No se pudo establecer el campo: {error}"
 
 msgid "Failed to show context: {error}"
 msgstr "No se pudo mostrar el contexto: {error}"
@@ -389,8 +419,14 @@ msgstr "Si el navegador no se abre, visita: {url}"
 msgid "Include closed tasks"
 msgstr "Incluir tareas cerradas"
 
+msgid "Include comments in compact context JSON"
+msgstr "Incluir comentarios en el JSON compacto del contexto"
+
 msgid "Include completed subtasks"
 msgstr "Incluir subtareas completadas"
+
+msgid "Invalid --field {value!r}; expected NAME=VALUE."
+msgstr "--field {value!r} no es válido. Se esperaba NOMBRE=VALOR."
 
 msgid "Invalid date"
 msgstr "Fecha no válida"
@@ -407,9 +443,6 @@ msgstr "Respuesta no válida del endpoint de tokens: {error}"
 msgid "Language code for CLI messages (for example: en, es)."
 msgstr "Código de idioma para mensajes de la CLI (por ejemplo: en, es)."
 
-msgid "Limit results"
-msgstr "Limitar resultados"
-
 msgid "List"
 msgstr "Lista"
 
@@ -424,11 +457,23 @@ msgstr ""
 "Nota: ClickUp llama \"teams\" a los grupos de usuarios en su UI; la URL\n"
 "REST subyacente es `/group` por razones históricas."
 
+msgid "List a task's custom fields"
+msgstr "Listar los campos personalizados de una tarea"
+
 msgid "List all notes (comments) for a task. Falls back to the active task."
 msgstr "Lista todas las notas (comentarios) de una tarea. Usa la tarea activa como respaldo."
 
 msgid "List attachments on a task"
 msgstr "Listar adjuntos de una tarea"
+
+msgid "List profile identities and errors as JSON"
+msgstr "Mostrar las identidades y los errores de los perfiles en JSON"
+
+msgid "List profiles, their authenticated users and workspaces."
+msgstr "Listar perfiles, usuarios autenticados y espacios de trabajo."
+
+msgid "List task types available for 'cupt list --type'.\n\nClickUp calls these \"custom items\" in its API and \"task types\" in its UI.\nA task's type is an integer on the task; this is how you learn what the\nintegers mean and what names `--type` accepts."
+msgstr "Listar los tipos de tarea disponibles para 'cupt list --type'."
 
 msgid "List tasks with optional filters"
 msgstr "Listar tareas con filtros opcionales"
@@ -438,6 +483,9 @@ msgstr "Listar, descargar y subir adjuntos de tareas"
 
 msgid "Logged out successfully"
 msgstr "Sesión cerrada correctamente"
+
+msgid "Make a task wait on another task"
+msgstr "Hacer que una tarea espere a otra"
 
 msgid "Make the new task a blocker on the given task (it will depend on the new one). Pass an ID, a short ID, or `this` to use the active task."
 msgstr "Hace que la nueva tarea bloquee la tarea indicada (esa tarea dependerá de la nueva). Pasa un ID, un ID corto o `this` para usar la tarea activa."
@@ -465,11 +513,17 @@ msgstr "Marcar una tarea como completada. Usa la tarea activa como respaldo."
 msgid "Max tasks to prefetch"
 msgstr "Máximo de tareas para precargar"
 
+msgid "Maximum matching tasks (default 100)"
+msgstr "Número máximo de coincidencias (100 por defecto)"
+
 msgid "Maximum tasks to queue"
 msgstr "Máximo de tareas en la cola"
 
 msgid "Members"
 msgstr "Miembros"
+
+msgid "Move a task to a named list status, such as review."
+msgstr "Mover una tarea a un estado de su lista, por ejemplo, a revisión."
 
 msgid "N/A"
 msgstr "N/D"
@@ -479,6 +533,12 @@ msgstr "NINGUNA"
 
 msgid "Name"
 msgstr "Nombre"
+
+msgid "New due date using the same forms as add --due"
+msgstr "Nueva fecha de vencimiento en los formatos de add --due"
+
+msgid "New task name"
+msgstr "Nuevo nombre de la tarea"
 
 msgid "No"
 msgstr "No"
@@ -516,6 +576,9 @@ msgstr "No hay datos en caché. Ejecuta 'cupt list' mientras estás en línea pr
 msgid "No callback arrived on this host."
 msgstr "No llegó ninguna respuesta a este host."
 
+msgid "No custom fields on {task_id}"
+msgstr "No hay campos personalizados en {task_id}"
+
 msgid "No date"
 msgstr "Sin fecha"
 
@@ -539,6 +602,9 @@ msgstr "No se encontraron subtareas relevantes."
 
 msgid "No statuses found for list {list_id}."
 msgstr "No se encontraron estados para la lista {list_id}."
+
+msgid "No task types found in this workspace."
+msgstr "No se encontraron tipos de tarea en este espacio de trabajo."
 
 msgid "No tasks found."
 msgstr "No se encontraron tareas."
@@ -615,6 +681,18 @@ msgstr "Solo tareas que vencen esta semana"
 msgid "Only tasks due today"
 msgstr "Solo tareas que vencen hoy"
 
+msgid "Only tasks in this list by name (repeatable; OR semantics)"
+msgstr "Solo tareas de esta lista por nombre (repetible, coincide con cualquiera)"
+
+msgid "Only tasks of this task type by name (repeatable; OR semantics). Run 'cupt types' to list available types. Server-side filter."
+msgstr "Solo tareas de este tipo por nombre (repetible, coincide con cualquiera). Usa 'cupt types' para ver los tipos disponibles. Filtro del servidor."
+
+msgid "Only tasks where custom field NAME equals VALUE (repeatable; AND semantics across distinct NAMEs)."
+msgstr "Solo tareas cuyo campo personalizado NOMBRE sea igual a VALOR (repetible, deben coincidir todos los campos)."
+
+msgid "Only tasks with this status name (repeatable; OR semantics)"
+msgstr "Solo tareas con este estado por nombre (repetible, coincide con cualquiera)"
+
 msgid "Only tasks with this tag"
 msgstr "Solo tareas con esta etiqueta"
 
@@ -627,8 +705,17 @@ msgstr "Abre esta URL en un equipo con navegador:"
 msgid "Opening browser for authentication..."
 msgstr "Abriendo el navegador para autenticar..."
 
+msgid "Output as JSON"
+msgstr "Mostrar en JSON"
+
 msgid "Output context as JSON"
 msgstr "Mostrar el contexto en JSON"
+
+msgid "Output fields as JSON"
+msgstr "Mostrar los campos en JSON"
+
+msgid "Output identity and profile as JSON (pipeable)"
+msgstr "Mostrar la identidad y el perfil en JSON para usar en una tubería"
 
 msgid "Output notes as JSON"
 msgstr "Mostrar las notas en JSON"
@@ -644,6 +731,9 @@ msgstr "Mostrar datos sin procesar de la tarea como JSON (apto para tuberías, s
 
 msgid "Output raw team data as JSON"
 msgstr "Emitir datos de equipo sin procesar como JSON"
+
+msgid "Output raw type data as JSON"
+msgstr "Mostrar datos de tipo sin procesar en JSON"
 
 msgid "Output summary data as JSON"
 msgstr "Emitir datos del resumen como JSON"
@@ -696,11 +786,29 @@ msgstr "Detén cualquier otra aplicación que use este puerto"
 msgid "Port {port} is already in use"
 msgstr "El puerto {port} ya está en uso"
 
+msgid "Post a comment after verifying the move"
+msgstr "Publicar un comentario tras verificar el cambio de estado"
+
 msgid "Pre-fetch task details and notes for offline use"
 msgstr "Precargar detalles y notas de tareas para uso sin conexión"
 
 msgid "Prefetching details for {count} tasks..."
 msgstr "Precargando detalles de {count} tareas..."
+
+msgid "Preview the status change without writing"
+msgstr "Previsualizar el cambio de estado sin guardar"
+
+msgid "Print compact JSON for the task, parent, siblings and subtasks"
+msgstr "Mostrar la tarea, su tarea principal, las del mismo nivel y las subtareas en JSON compacto"
+
+msgid "Print compact task JSON, adding comments only with --notes"
+msgstr "Mostrar la tarea en JSON compacto con comentarios solo si se usa --notes"
+
+msgid "Print the move result as JSON"
+msgstr "Mostrar el resultado del cambio de estado en JSON"
+
+msgid "Print the updated task as JSON"
+msgstr "Mostrar la tarea actualizada en JSON"
 
 msgid "Print the work queue as JSON"
 msgstr "Imprimir la cola de trabajo como JSON"
@@ -708,14 +816,29 @@ msgstr "Imprimir la cola de trabajo como JSON"
 msgid "Priority"
 msgstr "Prioridad"
 
+msgid "Read Markdown from PATH or - for stdin"
+msgstr "Leer Markdown de una ruta o de la entrada estándar con -"
+
 msgid "Rejected a sign-in callback that did not match this session. Nothing was saved — run `cupt auth` again."
 msgstr "Se ha rechazado una respuesta de inicio de sesión que no coincide con esta sesión. No se ha guardado nada: ejecuta `cupt auth` de nuevo."
 
 msgid "Remove a tag from a task"
 msgstr "Quitar una etiqueta de una tarea"
 
+msgid "Remove a wait link between two tasks"
+msgstr "Eliminar una dependencia entre dos tareas"
+
+msgid "Remove an assignee by ID, email, name or me (repeatable)"
+msgstr "Quitar responsable por ID, correo, nombre o me (repetible)"
+
+msgid "Remove the due date"
+msgstr "Quitar la fecha de vencimiento"
+
 msgid "Removed '{tag_name}' from {task_id}"
 msgstr "Se quitó '{tag_name}' de {task_id}"
+
+msgid "Replace the description with Markdown"
+msgstr "Reemplazar la descripción con Markdown"
 
 msgid "Replaced active task {task_id} — {name}"
 msgstr "Se reemplazó la tarea activa {task_id} — {name}"
@@ -741,14 +864,26 @@ msgstr "RESUMEN"
 msgid "Save path (default: original filename in current dir)"
 msgstr "Ruta de guardado (predeterminado: nombre original en el directorio actual)"
 
+msgid "Select a named account (CUPT_HOME overrides --profile and CUPT_PROFILE)"
+msgstr "Elegir una cuenta por nombre (CUPT_HOME tiene prioridad sobre --profile y CUPT_PROFILE)"
+
+msgid "Set '{field}' to '{display}' on {task_id}"
+msgstr "Se estableció '{field}' en '{display}' para {task_id}"
+
 msgid "Set Personal API Token (starts with pk_)"
 msgstr "Establecer token personal de API (empieza con pk_)"
+
+msgid "Set a custom field on a task"
+msgstr "Establecer un campo personalizado en una tarea"
 
 msgid "Set default list ID"
 msgstr "Establecer ID de lista predeterminada"
 
 msgid "Set default workspace ID"
 msgstr "Establecer ID del espacio de trabajo predeterminado"
+
+msgid "Set priority or clear with none"
+msgstr "Establecer la prioridad o quitarla con none"
 
 msgid "Show a daily summary: due today, overdue, completed, and time tracked."
 msgstr "Mostrar un resumen diario: vencen hoy, vencidas, completadas y tiempo registrado."
@@ -805,6 +940,9 @@ msgstr "Mostrar tareas de todo el espacio de trabajo"
 msgid "Show the active task, if any."
 msgstr "Mostrar la tarea activa, si existe."
 
+msgid "Show what a task is waiting on and what it blocks"
+msgstr "Mostrar de qué depende la tarea y qué tareas bloquea"
+
 msgid "Show workspace-wide summary instead of just your tasks"
 msgstr "Mostrar resumen de todo el espacio de trabajo en lugar de solo tus tareas"
 
@@ -816,6 +954,9 @@ msgstr "Omite el navegador y pega la URL de redirección (para sesiones remotas/
 
 msgid "Skipped: {task_id}"
 msgstr "Omitida: {task_id}"
+
+msgid "Sort results ascending by numeric custom field NAME (applied before --limit)"
+msgstr "Ordenar de menor a mayor por el campo numérico NOMBRE antes de aplicar --limit"
 
 msgid "Space"
 msgstr "Espacio"
@@ -844,6 +985,9 @@ msgstr "Se ha detenido el temporizador de {previous}: ahora se cronometra esta t
 msgid "Stopped: {task_id} — {name}"
 msgstr "Detenida: {task_id} — {name}"
 
+msgid "Suppress write identity notices (CUPT_QUIET=1)"
+msgstr "Omitir avisos de identidad al escribir (CUPT_QUIET=1)"
+
 msgid "TIME TRACKED TODAY"
 msgstr "TIEMPO REGISTRADO HOY"
 
@@ -865,11 +1009,17 @@ msgstr "Tarea"
 msgid "Task ID"
 msgstr "ID de tarea"
 
+msgid "Task ID this task waits on"
+msgstr "ID de la tarea de la que depende esta tarea"
+
+msgid "Task ID to stop waiting on"
+msgstr "ID de la tarea de la que dejará de depender"
+
 msgid "Task created ({task_id}) but failed to add dependency on {blocks_id}: {error}"
 msgstr "Tarea creada ({task_id}), pero no se pudo agregar dependencia en {blocks_id}: {error}"
 
-msgid "Task description"
-msgstr "Descripción de la tarea"
+msgid "Task description in Markdown"
+msgstr "Descripción de la tarea en Markdown"
 
 msgid "Task {index}/{total}: {name}"
 msgstr "Tarea {index}/{total}: {name}"
@@ -919,6 +1069,9 @@ msgstr "Registrado"
 msgid "Treat the argument as a list ID instead of a task ID."
 msgstr "Tratar el argumento como ID de lista en lugar de ID de tarea."
 
+msgid "Type"
+msgstr "Tipo"
+
 msgid "Unassigned"
 msgstr "Sin asignar"
 
@@ -948,6 +1101,12 @@ msgstr "Usar tareas de todo el espacio de trabajo"
 
 msgid "User ID"
 msgstr "ID de usuario"
+
+msgid "View and edit custom fields on a task"
+msgstr "Ver y editar campos personalizados de una tarea"
+
+msgid "View and manage task dependencies"
+msgstr "Ver y gestionar dependencias de tareas"
 
 msgid "WARN"
 msgstr "AVISO"
@@ -997,8 +1156,32 @@ msgstr "`cupt work` es solo interactivo. Usa `cupt work --json` para scripts."
 msgid "`cupt {command}` is interactive-only (set CUPT_INTERACTIVE=1 to force, or pass --interactive)."
 msgstr "`cupt {command}` es solo interactivo (establece CUPT_INTERACTIVE=1 para forzarlo o pasa --interactive)."
 
+msgid "showing {limit} of at least {count} tasks. Increase -n to fetch more."
+msgstr "Se muestran {limit} de al menos {count} tareas. Aumenta -n para obtener más."
+
 msgid "{prefix}{task_id}  {name}  · started {started_at}"
 msgstr "{prefix}{task_id}  {name}  · iniciado {started_at}"
 
+msgid "{task_id} no longer waits on {waiting_on}"
+msgstr "{task_id} ya no depende de {waiting_on}"
+
+msgid "{task_id} now waits on {waiting_on}"
+msgstr "{task_id} ahora depende de {waiting_on}"
+
 msgid "✅ Timer is running"
 msgstr "✅ El temporizador está en ejecución"
+
+msgid "--type needs a network connection to refresh missing or expired task types."
+msgstr "--type necesita conexión para actualizar los tipos de tarea que faltan o han caducado."
+
+msgid "Clear cached names, task data and metadata"
+msgstr "Borrar nombres, datos de tareas y metadatos almacenados en caché"
+
+msgid "Print local request counts as JSON"
+msgstr "Mostrar recuentos locales de solicitudes en JSON"
+
+msgid "Report this command's API request count on stderr"
+msgstr "Mostrar el número de solicitudes a la API en stderr"
+
+msgid "Show this profile's local API requests without contacting ClickUp."
+msgstr "Mostrar las solicitudes locales de este perfil a la API sin contactar con ClickUp."

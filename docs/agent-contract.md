@@ -1,4 +1,4 @@
-# cupt v1.1 Agent Contract
+# cupt v1.2 Agent Contract
 
 This document is the stable scripting contract for agents and other automation.
 It covers stdout/stderr discipline, exit codes, non-interactive behavior, and the
@@ -42,10 +42,53 @@ prompt fail cleanly instead of blocking.
 session state rather than ClickUp data. `cupt active` exits 0 and prints nothing
 in a non-interactive session, so it is safe as a probe.
 
+## Account selection and remote writes
+
+Selection order is `CUPT_HOME`, global `--profile NAME`, `CUPT_PROFILE`, then
+`~/.cupt` (reserved name `default`). A named directory is
+`~/.cupt-profiles/NAME` or `~/.cupt-NAME` with a `config.yaml`. Unknown or
+duplicate names exit 2. Use `CUPT_HOME` to select a specific path.
+When two or more profiles exist, unattended writes require a selection.
+An ambiguous invocation exits 4 before HTTP and lists locally cached users
+when available. Set `CUPT_PROFILE=<name>` to fix the script. An explicit
+`CUPT_HOME` already qualifies. Reads, dry runs, local settings, interactive
+sessions and single-profile installations keep their previous defaults.
+
+Task changes, comments, uploads, tags, fields, dependencies and time entries
+print one line such as `cupt: acted as Bot (42) [profile: bot]` to stderr on
+the first successful write. This includes a write followed by a verification
+or comment error. Global `--quiet` or `CUPT_QUIET=1` suppresses the line.
+Do not switch identities automatically after a permission failure.
+
 ## JSON schemas
 
 Schemas below are intentionally permissive for ClickUp-owned task fields: cupt
 preserves ClickUp objects unless noted.
+
+### `cupt usage --json`
+
+```json
+{"profile":"bot","today":8,"last_hour":6,"last_minute":1,"by_command":{"move":6,"tag add":2}}
+```
+
+This command works offline, including before authentication. Counts are
+attempts by the local CLI for the selected profile. `today` and `by_command`
+start at local midnight. The other totals count rolling intervals of 3600
+and 60 seconds. A custom `CUPT_HOME` may appear as a path. Empty history
+returns zero counts and an empty object. The profile's `usage.sqlite3`
+stores seconds, command names and counts. New writes prune records at
+48 hours. A local storage failure can leave totals incomplete.
+
+Global `--stats` prints the invocation total to stderr even with `--json`
+or `--quiet`. For `profiles`, the invocation total spans accounts and each
+profile records its own calls. Retries and uploads count. OAuth exchanges,
+signed downloads, library calls and other clients including MCP are excluded.
+These figures cannot establish the provider's remaining quota.
+
+Text lists save a snapshot. JSON lists leave it unchanged. For full offline
+data, use `prefetch -n N` or `show TASK --notes`. A prefetch limit below one
+exits 2 before any request. See [request costs](performance.md)
+for metadata lifetimes and HTTP 429 handling.
 
 ### `cupt list --json`
 
@@ -64,19 +107,88 @@ Filters, all repeatable unless noted:
 | `--list NAME` | OR, matched on the task's own `list.name`. |
 | `--field NAME=VALUE` | AND across distinct names. Compared case-insensitively against the field's human-readable value. |
 | `--type NAME` | OR. Pushed to ClickUp's server-side `custom_items[]`. Names come from `cupt types`; an unknown one exits 4 rather than matching nothing. |
-
-`--type` is the one filter `--offline` cannot serve from cache alone: type
-names have to be resolved to ids over the network. Without a connection it
-exits 4 saying so, rather than silently ignoring the flag.
 | `--sort NAME` | Not repeatable. Ascending by a numeric custom field; missing or non-numeric values sort last. Applied before `--limit`, so `--sort size -n 5` is the five smallest. |
+
+`--offline --type` uses cached type definitions when available. Missing
+or expired definitions require a network lookup. If it fails, cupt exits 4.
 
 `--field` splits on the first `=` only, so a value may contain `=`. A `--field`
 argument with no `=` is a usage error and exits 4 rather than silently matching
 nothing.
 
-`--status` and `--type` filter server-side; `--list` and `--field` are applied
-client-side after pagination. cupt therefore walks deeper through the result pages whenever
-one of those is active, so the 100-task page cap cannot silently hide matches.
+The online list collects up to `-n N` matches (positive integer, default 100).
+It applies local filters on each page and checks for overflow. A cutoff
+prints a warning to stderr and leaves exit 0 and the JSON array intact.
+`--include-closed` also requests closed tasks from ClickUp. Numeric sorts
+scan the full query. Offline results are limited to the last cached snapshot. A known truncated
+snapshot triggers an offline warning. A repeated full page with no new
+IDs fails with exit 5 to avoid looping or counting duplicates.
+
+Raw task JSON across list, show, context and other commands preserves
+`custom_fields[].value`. Dropdowns add `"value_name":"Web"` next to the
+raw index or ID. Labels and multi-selects add an array of resolved names.
+Missing or wholly unresolved options yield `null`. The normalized
+`field list` uses its existing resolved `value`. Use option names with
+`--field`. Raw option numbers and IDs are not lookup keys.
+
+### `cupt show TASK --brief`
+
+`--brief` implies JSON and takes precedence over `--json`. Example output
+
+```json
+{
+  "id": "t1", "name": "Check links", "status": "open",
+  "list": {"id": "l1", "name": "Work"}, "parent": {"id": "p1", "name": "Launch"},
+  "assignees": [{"id": 7, "name": "Bot"}], "tags": ["ready"],
+  "priority": "normal", "due": "1750000000000", "url": "https://app.clickup.com/t/t1",
+  "description": "**Check links**", "custom_fields": {"Area": "Web", "Size": 0},
+  "dependencies": [{"task_id": "t1", "depends_on": "t2"}]
+}
+```
+
+`parent`, `priority` and `due` can be null. Due dates retain ClickUp's epoch
+milliseconds. Online descriptions request Markdown. Offline output uses the
+cached description. Empty fields are omitted and zero and false retained.
+`--notes` adds `comments` with entries such as
+`{"author":"Bot","date":"1750000000000","text":"Ready"}`. Without it, brief
+reads skip the comment request. Descriptions are never truncated.
+
+### `cupt context TASK --brief`
+
+Returns `{"task":{…},"parent":null,"siblings":[],"subtasks":[]}`. The task
+uses the brief shape above, including optional comments. The parent (when
+available) and each relative carry only `id`, `name` and `status`. Siblings
+exclude the selected task. Use `--show-completed` to include closed relatives.
+
+### `cupt profiles --json`
+
+Returns an array. Each working profile includes the fields of `status --json`
+plus `name`, `default` (boolean) and `error` (null). Failed profiles return
+`name`, `default`, `config_home` and an error string. Inspect each row even
+when the command succeeds.
+
+### `cupt move TASK STATUS --json`
+
+```json
+{"task_id":"t1","status":"Review","dry_run":false,"note_added":true}
+```
+
+The status must match exactly, ignoring case, in the task's own available
+statuses. Unknown or ambiguous choices exit 4 and list valid names.
+`--dry-run` validates without writing. Interactive use may omit TASK.
+A real move verifies the saved status before posting `--note TEXT`.
+If the comment fails after the move, inspect the task and retry only the note.
+
+### `cupt edit TASK --json`
+
+Returns the freshly read task. Supply at least one of `--name`, `--description`,
+`--description-file PATH` (use `-` for stdin), repeatable `--assign` or
+`--unassign`, `--due` (same forms as add), `--no-due` or `--priority`
+(urgent, high, normal, low or none). Both add and edit send Markdown.
+Assignees accept numeric ID, email, unique name or `me`. Conflicts, ambiguous
+users and empty edits exit 4. A move or edit read-back mismatch exits 5.
+Markdown verification accepts ClickUp’s standard bullet formatting.
+The write may have succeeded in part. Inspect the task before retrying.
 
 ### `cupt show --json`
 
@@ -89,7 +201,7 @@ ordinary task, and also `null` when the lookup fails — resolving it costs an
 API call, so a task with no non-default type never pays for one and a failed
 lookup degrades rather than failing the command. The raw `custom_item_id`
 stays on the task object either way. `cupt show --offline` omits `type_name`
-entirely: the type list is not part of the offline cache.
+entirely and uses only the stored task snapshot.
 
 ### `cupt context --json`
 
@@ -126,7 +238,7 @@ about to act as before it writes anything.
   "user": {"id": 0, "username": "name", "email": "name@example.com"},
   "workspace": {"id": "workspace_id", "name": "Workspace name"},
   "config_home": "/home/you/.cupt",
-  "version": "1.1.0"
+  "version": "1.2.0"
 }
 ```
 
@@ -203,7 +315,7 @@ most common type in a workspace could be neither named nor filtered.
 
 ### `cupt add --json`
 
-The created task, passed through from ClickUp unchanged. `id` and `name` are
+The created task with the additive option names described above. `id` and `name` are
 always present; everything else is whatever ClickUp returns for a new task.
 
 ```json

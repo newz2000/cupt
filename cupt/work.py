@@ -11,6 +11,7 @@ from cupt.i18n import _, format_message
 from cupt.services.task_service import TaskService
 from cupt.services.time_service import TimeService
 from cupt.state import StateManager
+from cupt.task_output import full_task
 from cupt.tasks import _display_task
 from cupt.utils import is_interactive, print_error, print_success, print_warning
 
@@ -126,7 +127,11 @@ def work_tasks(
         tasks = tasks[:limit]
 
     if as_json:
-        click.echo(json.dumps({"tasks": tasks, "count": len(tasks)}, indent=2))
+        click.echo(
+            json.dumps(
+                {"tasks": [full_task(t) for t in tasks], "count": len(tasks)}, indent=2
+            )
+        )
         return tasks
 
     if not is_interactive():

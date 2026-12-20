@@ -17,10 +17,13 @@ from cupt.auth import OAuthManager
 from cupt.config import ConfigManager, cupt_home
 from cupt.context import get_client_context, identity_label
 from cupt.dependencies import dep_group
+from cupt.edits import edit_cmd, move_cmd
 from cupt.errors import EXIT_AUTH, fail
 from cupt.fields import field_group
 from cupt.i18n import _, configure_language, format_message, translate_click_metadata
 from cupt.notes import add_note, list_notes
+from cupt.profiles import describe_identity, profiles_cmd, select_profile
+from cupt.services.metadata import lookup
 from cupt.summary import summary_cmd
 from cupt.tags import tag_group
 from cupt.task_types import types_cmd
@@ -33,6 +36,7 @@ from cupt.tasks import (
     statuses_cmd,
 )
 from cupt.time_tracker import time_group
+from cupt.usage import configure_client, start_stats, usage_cmd
 from cupt.utils import (
     print_error,
     print_success,
@@ -48,6 +52,8 @@ def _set_interactive_callback(ctx, param, value):
         set_interactive_override(True)
     elif value is False:
         set_interactive_override(False)
+    if value is not None:
+        ctx.call_on_close(lambda: set_interactive_override(None))
     return value
 
 
@@ -58,7 +64,42 @@ def _set_language_callback(ctx, param, value):
     return value
 
 
-@click.group()
+class CuptGroup(click.Group):
+    def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
+        """Suggest the canonical names for common guesses."""
+        suggestion = {"comments": "notes", "get": "show"}.get(cmd_name)
+        if suggestion:
+            ctx.fail(f"No such command '{cmd_name}'. Try 'cupt {suggestion}'.")
+        return super().get_command(ctx, cmd_name)
+
+
+@click.group(
+    cls=CuptGroup,
+    epilog="""\b
+Common agent commands
+  cupt profiles                         Find your account
+  cupt show TASK --brief                Read a task
+  cupt notes TASK --json                Read comments
+  cupt --profile bot note TASK 'Ready'  Add a comment
+  cupt statuses TASK                    Check status names
+  cupt --profile bot move TASK review   Request review
+  cupt --profile bot edit TASK --due tomorrow
+""",
+)
+@click.option(
+    "--profile",
+    envvar="CUPT_PROFILE",
+    help="Select a named account (CUPT_HOME overrides --profile and CUPT_PROFILE)",
+)
+@click.option(
+    "--quiet",
+    is_flag=True,
+    envvar="CUPT_QUIET",
+    help="Suppress write identity notices (CUPT_QUIET=1)",
+)
+@click.option(
+    "--stats", is_flag=True, help="Report this command's API request count on stderr"
+)
 @click.version_option(version=__version__)
 @click.option(
     "--debug",
@@ -94,8 +135,11 @@ def _set_language_callback(ctx, param, value):
         "Default: enabled when stdout is a TTY."
     ),
 )
-def cli():
+@click.pass_context
+def cli(ctx: click.Context, profile: str | None, quiet: bool, stats: bool) -> None:
     """CUPT - ClickUp Task Management CLI"""
+    start_stats(ctx, stats)
+    select_profile(ctx, profile, quiet)
     # Python ignores SIGPIPE and turns a closed stdout into BrokenPipeError,
     # which the command handlers then report as a failure — so the documented
     # `cupt list --json | jq` and `| head` idioms printed an error and exited
@@ -152,6 +196,7 @@ def auth(no_browser):
         # Try to get user info
         try:
             client = ClickUpClient(api_token)
+            configure_client(client)
             user_info = client.get_user()
             workspaces = client.get_workspaces()
 
@@ -206,6 +251,7 @@ def auth(no_browser):
             # Get user info to populate team/user data
             try:
                 client = ClickUpClient(tokens["access_token"])
+                configure_client(client)
                 user_info = client.get_user()
                 workspaces = client.get_workspaces()
 
@@ -271,47 +317,16 @@ def status(as_json):
         client = ClickUpClient(
             config.get("auth.access_token"), identity=identity_label(config)
         )
-        user_info = client.get_user()
-        workspace_id = config.get("user.workspace_id")
-
-        if workspace_id:
-            workspaces = client.get_workspaces()
-            current_ws = next((w for w in workspaces if w["id"] == workspace_id), None)
-            workspace_name = current_ws["name"] if current_ws else _("Unknown")
-        else:
-            workspace_name = _("Not set")
-
+        configure_client(client)
+        identity = describe_identity(client, config, cupt_home())
         if as_json:
-            user = user_info.get("user", {})
-            click.echo(
-                _json.dumps(
-                    {
-                        # The id, not the name, is the identifier: a workspace
-                        # can hold several accounts for one human or bot, and
-                        # display names are neither unique nor stable.
-                        "user": {
-                            "id": user.get("id"),
-                            "username": user.get("username"),
-                            "email": user.get("email"),
-                        },
-                        "workspace": {
-                            "id": workspace_id,
-                            "name": workspace_name if workspace_id else None,
-                        },
-                        # The profile actually loaded, so a caller can confirm
-                        # which CUPT_HOME it is acting out of before writing.
-                        "config_home": str(cupt_home()),
-                        "version": __version__,
-                    },
-                    indent=2,
-                )
-            )
+            click.echo(_json.dumps(identity, indent=2))
             return
-
+        workspace_name = identity["workspace"]["name"] or _("Not set")
         print_success(
             format_message(
                 "Authenticated as: {username}",
-                username=user_info["user"]["username"],
+                username=identity["user"]["username"],
             )
         )
         print_success(
@@ -346,7 +361,7 @@ def teams(workspace_id, as_json):
         )
 
     try:
-        team_list = client.get_teams(ws_id)
+        team_list = lookup(client, "teams", ws_id, lambda: client.get_teams(ws_id))
     except Exception as e:
         fail(format_message("Failed to fetch teams: {error}", error=e), e)
 
@@ -371,7 +386,9 @@ def teams(workspace_id, as_json):
 @click.option("--workspace-id", help="Set default workspace ID")
 @click.option("--default-list", help="Set default list ID")
 @click.option("--api-token", help="Set Personal API Token (starts with pk_)")
-@click.option("--clear-cache", is_flag=True, help="Clear persistent parent name cache")
+@click.option(
+    "--clear-cache", is_flag=True, help="Clear cached names, task data and metadata"
+)
 @click.option("--show", is_flag=True, help="Show current configuration")
 def config(workspace_id, default_list, api_token, clear_cache, show):
     """Manage configuration"""
@@ -454,6 +471,10 @@ cli.add_command(start_cmd)
 cli.add_command(stop_cmd)
 cli.add_command(active_cmd)
 cli.add_command(add_cmd)
+cli.add_command(move_cmd)
+cli.add_command(profiles_cmd)
+cli.add_command(usage_cmd)
+cli.add_command(edit_cmd)
 
 if __name__ == "__main__":
     cli()

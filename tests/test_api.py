@@ -407,3 +407,28 @@ def test_set_task_custom_field_posts_the_value_under_a_value_key():
     url = client.session.post.call_args[0][0]
     assert url.endswith("/task/task1/field/field1")
     assert client.session.post.call_args[1]["json"] == {"value": 3}
+
+
+def test_invalid_header_does_not_expose_token():
+    import pytest
+
+    from cupt import APIError, ClickUpClient
+
+    with pytest.raises(APIError) as info:
+        ClickUpClient(" pk_test_private").get_user()
+    assert "pk_test_private" not in str(info.value)
+    assert "Invalid HTTP header" in str(info.value)
+
+
+def test_upload_invalid_header_does_not_expose_token(tmp_path):
+    import pytest
+
+    from cupt import APIError, ClickUpClient
+
+    example = tmp_path / "file.txt"
+    example.write_text("sample")
+    with pytest.raises(APIError) as info:
+        ClickUpClient(" pk_test_private").upload_task_attachment(
+            "example", str(example)
+        )
+    assert "pk_test_private" not in str(info.value)

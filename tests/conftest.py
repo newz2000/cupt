@@ -37,6 +37,9 @@ def isolated_cupt_home(tmp_path, monkeypatch):
     and caches to the home directory of whoever runs pytest — clobbering their
     real active task. Point CUPT_HOME at a per-test directory instead.
     """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CUPT_PROFILE", raising=False)
+    monkeypatch.delenv("CUPT_QUIET", raising=False)
     monkeypatch.setenv("CUPT_HOME", str(tmp_path / "cupt-home"))
 
 
@@ -55,6 +58,7 @@ def mock_config():
         "auth.access_token": "token123",
     }.get(key, default)
     config.load_cache.return_value = {}
+    config.load_task_detail.return_value = None
     return config
 
 
@@ -71,3 +75,62 @@ def fixture_json():
             return json.load(f)
 
     return _load
+
+
+@pytest.fixture
+def mock_http(monkeypatch):
+    """Run real CLI dispatch and API serialization without making network calls."""
+    from requests import Response
+    from requests.sessions import Session
+
+    from cupt.config import ConfigManager
+
+    ConfigManager().save_config(
+        {
+            "auth": {"access_token": "pk_test"},
+            "user": {"user_id": 7, "username": "Cached", "workspace_id": "ws"},
+        }
+    )
+    task = {
+        "id": "t1",
+        "name": "Example",
+        "list": {"id": "list1", "name": "Tasks"},
+        "status": {"type": "open", "status": "Open"},
+        "custom_fields": [{"name": "Size", "id": "size", "type": "number", "value": 2}],
+    }
+    calls = []
+
+    def respond(session, method, url, **kwargs):
+        calls.append((method, url, session.headers.get("Authorization")))
+        response = Response()
+        response.status_code = 200
+        data = {}
+        if url.endswith("/user"):
+            data = {"user": {"id": 7, "username": "Live", "email": "u@example.com"}}
+        elif url.endswith("/team"):
+            data = {"teams": [{"id": "ws", "name": "Workspace"}]}
+        elif url.endswith("/list/list1"):
+            data = {
+                "statuses": [
+                    {"status": "Open"},
+                    {"status": "Review"},
+                    {"status": "Closed", "type": "closed"},
+                ]
+            }
+        elif url.endswith("/task/t1"):
+            if method.upper() == "PUT":
+                for key, value in kwargs["json"].items():
+                    task[key] = {"status": value} if key == "status" else value
+            data = task
+        elif url.endswith("/task"):
+            data = task if method.upper() == "POST" else {"tasks": [task]}
+        elif url.endswith("/current"):
+            data = {"data": getattr(respond, "timer", None)}
+        elif url.endswith("/time_entries"):
+            data = {"data": []}
+        response._content = json.dumps(data).encode()
+        return response
+
+    respond.calls = calls
+    monkeypatch.setattr(Session, "request", respond)
+    return respond

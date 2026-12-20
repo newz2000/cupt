@@ -10,6 +10,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from cupt.api import ClickUpClient
+from cupt.services.metadata import lookup
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +28,7 @@ class TypeService:
 
     def __init__(self, client: ClickUpClient):
         self.client = client
-        # Memoized for the life of this service, which in the CLI is one
-        # command. A single invocation may both resolve a --type name and
-        # name a task's type, and that should cost one call, not two. It is
-        # deliberately not persisted to the config dir: the fetch is cheap,
-        # and a cached copy of the workspace's type definitions would need
-        # invalidating the moment someone adds a type.
-        self._cache: Optional[List[Dict[str, Any]]] = None
+        self._cache: Dict[str, List[Dict[str, Any]]] = {}
 
     def list_types(self, workspace_id: str) -> List[Dict[str, Any]]:
         """Every task type in the workspace, default type first.
@@ -42,9 +37,23 @@ class TypeService:
         type (id 0) leads the list because it is the one every workspace has
         and the one most tasks carry.
         """
-        if self._cache is not None:
-            return self._cache
+        return self._types(workspace_id)
 
+    def _types(self, workspace_id, accept=None):
+        cached = self._cache.get(workspace_id)
+        if cached is not None and (accept is None or accept(cached)):
+            return cached
+        types = lookup(
+            self.client,
+            "types",
+            workspace_id,
+            lambda: self._fetch(workspace_id),
+            accept,
+        )
+        self._cache[workspace_id] = types
+        return types
+
+    def _fetch(self, workspace_id):
         types = [
             {
                 "id": DEFAULT_TYPE_ID,
@@ -60,7 +69,6 @@ class TypeService:
                     "description": item.get("description"),
                 }
             )
-        self._cache = types
         return types
 
     def resolve_names(self, workspace_id: str, names: List[str]) -> List[int]:
@@ -76,12 +84,17 @@ class TypeService:
                 result would read as "no tasks match" when it really means
                 "you typed a type that does not exist".
         """
-        available = self.list_types(workspace_id)
-        by_name = {(t["name"] or "").strip().lower(): t["id"] for t in available}
+
+        def accept(types):
+            keys = {(t["name"] or "").strip().casefold() for t in types}
+            return all(name.strip().casefold() in keys for name in names)
+
+        available = self._types(workspace_id, accept)
+        by_name = {(t["name"] or "").strip().casefold(): t["id"] for t in available}
 
         resolved = []
         for name in names:
-            key = name.strip().lower()
+            key = name.strip().casefold()
             if key not in by_name:
                 valid = ", ".join(str(t["name"]) for t in available)
                 raise ValueError(f"Unknown task type '{name}'. Valid types: {valid}")
@@ -96,7 +109,9 @@ class TypeService:
         """
         if type_id is None:
             type_id = DEFAULT_TYPE_ID
-        for entry in self.list_types(workspace_id):
+        for entry in self._types(
+            workspace_id, lambda types: any(t["id"] == type_id for t in types)
+        ):
             if entry["id"] == type_id:
                 return entry["name"]
         logger.debug("task type id %r is not defined in this workspace", type_id)

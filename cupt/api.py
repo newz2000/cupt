@@ -5,13 +5,13 @@ ClickUp API client
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from time import sleep
+from typing import Any, Callable, Dict, List, Optional
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from cupt.exceptions import APIError
+from cupt.rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,7 @@ class ClickUpClient:
 
     def __init__(self, access_token: str, identity: Optional[str] = None):
         self.access_token = access_token
+        self.on_write: Optional[Callable[[], None]] = None
         # Label for the authenticated account, used only to say *who* was
         # refused on a 401/403. Permission failures are identity-specific and
         # a caller may be running as a service account, so a bare "403" sends
@@ -36,21 +37,34 @@ class ClickUpClient:
         # (which generate their own Content-Type with a boundary).
         self.session.headers.update({"Authorization": self.access_token})
 
-        # Retry transient server errors with exponential backoff.
-        # 429 included so ClickUp rate limits trigger backoff (urllib3's
-        # Retry honors the Retry-After header automatically).
-        _retry = Retry(
-            total=3,
-            backoff_factor=0.5,
-            status_forcelist=[429, 500, 502, 503, 504],
-            respect_retry_after_header=True,
-            raise_on_status=False,
-        )
-        # Pool keeps persistent TCP connections open across requests in the
-        # same process (the default pool size of 10 is fine here).
-        _adapter = HTTPAdapter(max_retries=_retry)
-        self.session.mount("https://", _adapter)
-        self.session.mount("http://", _adapter)
+        self.limiter = RateLimiter()
+        self.on_attempt: Optional[Callable[[], None]] = None
+
+    def _send(self, method, send):
+        # Keep retries above the adapter so every attempt is paced and counted.
+        # A rejected 429 can be retried. Never replay an ambiguous POST.
+        retried_limit = False
+        for attempt in range(4):
+            self.limiter.wait()
+            if self.on_attempt:
+                self.on_attempt()
+            try:
+                response = send()
+            except (requests.ConnectionError, requests.Timeout):
+                if method != "GET" or attempt == 3:
+                    raise
+            else:
+                self.limiter.observe(response.status_code, response.headers)
+                if response.status_code == 429 and attempt < 3 and not retried_limit:
+                    retried_limit = True
+                    continue
+                if (
+                    method == "POST"
+                    or response.status_code not in (500, 502, 503, 504)
+                    or attempt == 3
+                ):
+                    return response
+            sleep(0.5 * 2**attempt)
 
     def _make_request(
         self,
@@ -66,22 +80,21 @@ class ClickUpClient:
         # Per-request JSON header only on methods that carry a JSON body.
         json_headers = {"Content-Type": "application/json"}
         try:
-            if method.upper() == "GET":
-                response = self.session.get(url, params=params, timeout=self.TIMEOUT)
-            elif method.upper() == "POST":
-                response = self.session.post(
-                    url, json=data, headers=json_headers, timeout=self.TIMEOUT
-                )
-            elif method.upper() == "PUT":
-                response = self.session.put(
-                    url, json=data, headers=json_headers, timeout=self.TIMEOUT
-                )
-            elif method.upper() == "DELETE":
-                response = self.session.delete(url, params=params, timeout=self.TIMEOUT)
+            method = method.upper()
+            if method in ("GET", "DELETE"):
+                kwargs = {"params": params}
+            elif method in ("POST", "PUT"):
+                kwargs = {"json": data, "headers": json_headers}
             else:
                 raise ValueError(f"Unsupported HTTP method: {method}")
+            send = getattr(self.session, method.lower())
+            response = self._send(
+                method, lambda: send(url, timeout=self.TIMEOUT, **kwargs)
+            )
 
             response.raise_for_status()
+            if method.upper() != "GET" and self.on_write:
+                self.on_write()
             return response.json()
 
         except requests.exceptions.HTTPError as e:
@@ -106,6 +119,8 @@ class ClickUpClient:
             msg = f"Request timed out after {self.TIMEOUT}s: {endpoint}"
             logger.debug(msg)
             raise APIError(msg)
+        except requests.exceptions.InvalidHeader:
+            raise APIError("Invalid HTTP header. Check the configured token.") from None
         except requests.exceptions.RequestException as e:
             msg = f"Request failed: {e}"
             logger.debug(msg)
@@ -157,6 +172,12 @@ class ClickUpClient:
 
     def get_task(self, task_id: str) -> Dict[str, Any]:
         return self._make_request("GET", f"/task/{task_id}")
+
+    def get_task_markdown(self, task_id: str) -> Dict[str, Any]:
+        """Fetch the task with its Markdown description for editing or compact output."""
+        return self._make_request(
+            "GET", f"/task/{task_id}", params={"include_markdown_description": "true"}
+        )
 
     def get_task_children(
         self, workspace_id: str, parent_id: str, params: Optional[Dict] = None
@@ -247,17 +268,26 @@ class ClickUpClient:
 
         try:
             with open(file_path, "rb") as fh:
-                response = requests.post(
-                    url,
-                    headers=headers,
-                    files={"attachment": (name, fh)},
-                    timeout=60,  # uploads can legitimately take longer than reads
-                )
+
+                def upload():
+                    fh.seek(0)
+                    return requests.post(
+                        url,
+                        headers=headers,
+                        files={"attachment": (name, fh)},
+                        timeout=60,
+                    )
+
+                response = self._send("POST", upload)
             response.raise_for_status()
+            if self.on_write:
+                self.on_write()
             return response.json()
         except requests.exceptions.HTTPError as e:
             msg = f"HTTP {e.response.status_code}: {e.response.text[:200]}"
             raise APIError(msg)
+        except requests.exceptions.InvalidHeader:
+            raise APIError("Invalid HTTP header. Check the configured token.") from None
         except requests.exceptions.RequestException as e:
             raise APIError(f"Upload failed: {e}")
 

@@ -48,7 +48,7 @@ config.yaml
 MacOS/
 Models/
 Views/
-Services/
+/Services/
 ViewModels/
 App/
 Package.swift

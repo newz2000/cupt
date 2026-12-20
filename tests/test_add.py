@@ -304,7 +304,7 @@ def test_description_due_and_tags(
 
     assert result.exit_code == 0
     _, payload = mock_client.create_task.call_args[0]
-    assert payload["description"] == "the description"
+    assert payload["markdown_content"] == "the description"
     assert payload["tags"] == ["urgent", "api"]
     assert payload["due_date"] > 0  # ms epoch
     assert payload["due_date_time"] is True

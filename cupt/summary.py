@@ -9,6 +9,7 @@ from cupt.context import get_client_context
 from cupt.errors import fail
 from cupt.i18n import _, format_message
 from cupt.services.task_service import TaskService
+from cupt.task_output import full_task
 from cupt.utils import (
     format_date,
     format_duration,
@@ -119,6 +120,8 @@ def show_summary(mine: bool = True, as_json: bool = False) -> Optional[Dict[str,
     }
 
     if as_json:
+        for key in ("due_today", "overdue", "completed_today"):
+            payload[key] = [full_task(t) for t in payload[key]]
         click.echo(json.dumps(payload, indent=2))
         return payload
 

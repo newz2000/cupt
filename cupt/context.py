@@ -11,6 +11,8 @@ import click
 
 from cupt.api import ClickUpClient
 from cupt.config import ConfigManager
+from cupt.profiles import attribute_writes, check_write_profile
+from cupt.usage import configure_client
 from cupt.utils import print_error
 
 
@@ -28,6 +30,7 @@ def get_client_context(
                         ID is configured.  Pass False for commands (e.g.
                         notes) that do not require one.
     """
+    writing = check_write_profile()
     config = ConfigManager()
 
     if not config.is_authenticated():
@@ -44,6 +47,9 @@ def get_client_context(
     client = ClickUpClient(
         config.get("auth.access_token"), identity=identity_label(config)
     )
+    configure_client(client)
+    if writing:
+        attribute_writes(client)
     return config, client, workspace_id
 
 

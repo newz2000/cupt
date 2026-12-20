@@ -1,0 +1,5 @@
+include CHANGELOG.md
+include docs/agent-contract.md docs/deprecations.md docs/performance.md docs/shell-completion.md
+include skill/cupt-clickup/SKILL.md skill/cupt-clickup/examples.md
+include tests/conftest.py
+recursive-include tests/fixtures *.json
