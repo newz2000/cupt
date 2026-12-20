@@ -17,6 +17,7 @@ Replace the sample IDs, paths, statuses and field names with real values.
 | --- | --- |
 | `cupt usage --json` | Read this profile’s local request totals |
 | `cupt profiles --json` | Discover accounts and errors |
+| `cupt profiles add bot` | Human setup in a terminal. Enter credentials at the prompt. |
 | `cupt status --json` | Confirm the selected identity |
 | `cupt list --all --tag ready -n 250 --json` | Find up to 250 matching tasks |
 | `cupt show t1 --brief` | Read a compact task |

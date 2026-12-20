@@ -62,9 +62,6 @@ msgstr "4. Establece la URL de redirección en: http://localhost:4321"
 msgid "5. Copy your Client ID and Client Secret"
 msgstr "5. Copia tu Client ID y Client Secret"
 
-msgid "API Token is required"
-msgstr "El token de API es obligatorio"
-
 msgid "Active: {prefix}{task_id} — {name}"
 msgstr "Activa: {prefix}{task_id} — {name}"
 
@@ -157,9 +154,6 @@ msgstr "El adjunto no tiene URL de descarga."
 
 msgid "Auth Method"
 msgstr "Método de autenticación"
-
-msgid "Authenticate with ClickUp using OAuth"
-msgstr "Autenticarse con ClickUp usando OAuth"
 
 msgid "Authenticated"
 msgstr "Autenticado"
@@ -1185,3 +1179,12 @@ msgstr "Mostrar el número de solicitudes a la API en stderr"
 
 msgid "Show this profile's local API requests without contacting ClickUp."
 msgstr "Mostrar las solicitudes locales de este perfil a la API sin contactar con ClickUp."
+
+msgid "Authenticate with a personal API token or OAuth."
+msgstr "Autenticarse con un token de API personal u OAuth."
+
+msgid "Create a named profile with a personal API token or OAuth."
+msgstr "Crear un perfil con nombre mediante un token de API personal u OAuth."
+
+msgid "Created profile {name}. Use cupt --profile {name} status to check it."
+msgstr "Perfil {name} creado. Usa cupt --profile {name} status para comprobarlo."

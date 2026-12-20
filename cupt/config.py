@@ -15,6 +15,11 @@ logger = logging.getLogger(__name__)
 _selected_home: ContextVar[Optional[Path]] = ContextVar("cupt_home", default=None)
 
 
+def cupt_root() -> Path:
+    """Return the default home and shared root for named profiles."""
+    return Path.home() / ".cupt"
+
+
 def cupt_home() -> Path:
     """Return the directory holding config, caches, and interactive state.
 
@@ -29,7 +34,7 @@ def cupt_home() -> Path:
     override = os.environ.get("CUPT_HOME")
     if override:
         return Path(override).expanduser()
-    return _selected_home.get() or Path.home() / ".cupt"
+    return _selected_home.get() or cupt_root()
 
 
 class ConfigManager:

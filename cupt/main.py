@@ -4,7 +4,6 @@ Main CLI interface for CUPT
 
 import logging
 import signal
-import sys
 
 import click
 
@@ -22,7 +21,7 @@ from cupt.errors import EXIT_AUTH, fail
 from cupt.fields import field_group
 from cupt.i18n import _, configure_language, format_message, translate_click_metadata
 from cupt.notes import add_note, list_notes
-from cupt.profiles import describe_identity, profiles_cmd, select_profile
+from cupt.profiles import authenticate, describe_identity, profiles_cmd, select_profile
 from cupt.services.metadata import lookup
 from cupt.summary import summary_cmd
 from cupt.tags import tag_group
@@ -38,7 +37,6 @@ from cupt.tasks import (
 from cupt.time_tracker import time_group
 from cupt.usage import configure_client, start_stats, usage_cmd
 from cupt.utils import (
-    print_error,
     print_success,
     print_warning,
     set_interactive_override,
@@ -78,6 +76,7 @@ class CuptGroup(click.Group):
     epilog="""\b
 Common agent commands
   cupt profiles                         Find your account
+  cupt profiles add bot                 Connect another account
   cupt show TASK --brief                Read a task
   cupt notes TASK --json                Read comments
   cupt --profile bot note TASK 'Ready'  Add a comment
@@ -154,134 +153,9 @@ def cli(ctx: click.Context, profile: str | None, quiet: bool, stats: bool) -> No
     is_flag=True,
     help="Skip the browser and paste the redirect URL (for remote/SSH sessions)",
 )
-def auth(no_browser):
-    """Authenticate with ClickUp using OAuth"""
-    config = ConfigManager()
-
-    # Check if already has personal token
-    existing_token = config.get("auth.access_token")
-    if existing_token and existing_token.startswith("pk_"):
-        print_success(_("Already authenticated with Personal API Token"))
-        return
-
-    # Ask user which method to use
-    click.echo(_("Choose authentication method:"))
-    click.echo(_("1. OAuth (recommended for teams)"))
-    click.echo(_("2. Personal API Token (simpler, individual use)"))
-    choice = click.prompt(_("Enter choice (1 or 2)"), type=int, default=1)
-
-    if choice == 2:
-        # Personal API Token method
-        click.echo("\n" + _("To get your Personal API Token:"))
-        click.echo(_("1. Go to: https://app.clickup.com/settings/apps"))
-        click.echo(_("2. Copy your Personal API Token (starts with 'pk_')"))
-        click.echo()
-
-        api_token = click.prompt(
-            _("Enter your Personal API Token"), hide_input=True, type=str
-        )
-
-        if not api_token:
-            print_error(_("API Token is required"))
-            sys.exit(1)
-
-        if not api_token.startswith("pk_"):
-            print_error(_("Personal API tokens should start with 'pk_'"))
-            sys.exit(1)
-
-        # Store token
-        config.set("auth.access_token", api_token)
-        print_success(_("Authenticated with Personal API Token"))
-
-        # Try to get user info
-        try:
-            client = ClickUpClient(api_token)
-            configure_client(client)
-            user_info = client.get_user()
-            workspaces = client.get_workspaces()
-
-            if workspaces:
-                config.set("user.workspace_id", workspaces[0]["id"])
-                config.set("user.user_id", user_info["user"]["id"])
-                config.set("user.username", user_info["user"]["username"])
-                print_success(
-                    format_message(
-                        "Authenticated as {username}",
-                        username=user_info["user"]["username"],
-                    )
-                )
-                print_success(
-                    format_message(
-                        "Default workspace: {workspace}",
-                        workspace=workspaces[0]["name"],
-                    )
-                )
-
-        except Exception as e:
-            fail(format_message("Failed to get user info: {error}", error=e), e)
-
-    else:
-        # OAuth method
-        click.echo(
-            "\n"
-            + _("To authenticate with ClickUp, you'll need to create an OAuth app:")
-        )
-        click.echo(_("1. Go to: https://app.clickup.com/settings/apps"))
-        click.echo(_("2. Open the 'ClickUp API Settings' tab at the top"))
-        click.echo(_("3. Click 'Create an App'"))
-        click.echo(_("4. Set redirect URL to: http://localhost:4321"))
-        click.echo(_("   (keep this exact value even when running cupt over SSH)"))
-        click.echo(_("5. Copy your Client ID and Client Secret"))
-        click.echo()
-
-        client_id = click.prompt(_("Enter your ClickUp Client ID"), type=str)
-        client_secret = click.prompt(
-            _("Enter your ClickUp Client Secret"), hide_input=True, type=str
-        )
-
-        if not client_id or not client_secret:
-            print_error(_("Client ID and Client Secret are required"))
-            sys.exit(1)
-
-        # Start OAuth flow
-        oauth_manager = OAuthManager(client_id, client_secret, config=config)
-        tokens = oauth_manager.start_oauth_flow(no_browser=no_browser)
-
-        if tokens:
-            # Get user info to populate team/user data
-            try:
-                client = ClickUpClient(tokens["access_token"])
-                configure_client(client)
-                user_info = client.get_user()
-                workspaces = client.get_workspaces()
-
-                if workspaces:
-                    # Set first workspace as default
-                    config.set("user.workspace_id", workspaces[0]["id"])
-                    config.set("user.user_id", user_info["user"]["id"])
-                    config.set("user.username", user_info["user"]["username"])
-
-                    print_success(
-                        format_message(
-                            "Authenticated as {username}",
-                            username=user_info["user"]["username"],
-                        )
-                    )
-                    print_success(
-                        format_message(
-                            "Default workspace: {workspace}",
-                            workspace=workspaces[0]["name"],
-                        )
-                    )
-                else:
-                    print_warning(
-                        _("No workspaces found - you may need to join one in ClickUp")
-                    )
-
-            except Exception as e:
-                fail(format_message("Failed to get user info: {error}", error=e), e)
-        else:
-            print_error(_("Authentication failed"))
+def auth(no_browser: bool) -> None:
+    """Authenticate with a personal API token or OAuth."""
+    authenticate(ConfigManager(), no_browser)
 
 
 @cli.command()

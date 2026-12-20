@@ -51,18 +51,27 @@ To make a local checkout available system-wide: `pipx install --force .`
 Use `cupt profiles` to see configured accounts and sign-in errors. Each account has its own token, workspace, caches, short IDs and active task. To set up and check a bot account, run
 
 ```bash
-CUPT_HOME=~/.cupt-profiles/bot cupt auth
+cupt profiles add bot
 cupt profiles --json
 cupt --profile bot status --json
 export CUPT_PROFILE=bot
 ```
 
-The CLI checks a nonempty `CUPT_HOME` first, then `--profile NAME`, then
-`CUPT_PROFILE`, then `~/.cupt` (named `default`). Named profiles have a
-`config.yaml` in `~/.cupt-profiles/NAME`. The older `~/.cupt-NAME` layout also works. If both directories exist,
-choose one by path with `CUPT_HOME`. The name `default` is reserved.
-Use `CUPT_HOME` for any other directory. A missing name exits 2 and lists
-available choices. An explicit home always wins, even over a command-line name.
+Choose **2** for a personal API token and paste it at the hidden prompt.
+Choose **1** for OAuth. For remote OAuth, use `cupt profiles add bot --no-browser`.
+Adding a profile leaves the current account selected and refuses to overwrite
+an existing directory. The default account keeps `~/.cupt/config.yaml`.
+The example creates `~/.cupt/profiles/bot/config.yaml`.
+
+When selecting an account, the CLI checks a nonempty `CUPT_HOME` first,
+then `--profile NAME`, then `CUPT_PROFILE`, then `~/.cupt` (named `default`).
+An explicit home can point to any directory. Unset it to use named selection.
+An unknown name exits 2 and lists available choices.
+
+If you tested a pre-release layout, move each existing account directory
+into `~/.cupt/profiles/` before using its name. Check that the destination
+name is free first. The CLI only discovers named accounts in this location
+and skips symlinked profile directories and configuration files.
 
 **Migration for 1.2** — With multiple profiles, a non-interactive ClickUp write
 without a selection exits 4 before any request. Set `CUPT_PROFILE=<name>` in
@@ -297,6 +306,7 @@ You now know enough to be productive. The command reference below is a quicker r
 | `cupt config --workspace-id <id>` | Override the default workspace |
 | `cupt teams` | List ClickUp teams (user-groups) in the workspace |
 | `cupt types [--json]` | List task types available to `cupt list --type`. Includes the default `Task` type, which ClickUp's own API omits. |
+| `cupt profiles add NAME [--no-browser]` | Sign in to a new named account interactively. |
 | `cupt profiles [--json]` | Discover profiles, users, workspaces and errors. |
 | `cupt move [<id>] STATUS [--note TEXT] [--dry-run] [--json]` | Change a list status by name. |
 | `cupt edit <id> [options] [--json]` | Change name, Markdown description, assignees, due date or priority. |

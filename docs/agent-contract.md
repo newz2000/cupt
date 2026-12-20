@@ -46,8 +46,19 @@ in a non-interactive session, so it is safe as a probe.
 
 Selection order is `CUPT_HOME`, global `--profile NAME`, `CUPT_PROFILE`, then
 `~/.cupt` (reserved name `default`). A named directory is
-`~/.cupt-profiles/NAME` or `~/.cupt-NAME` with a `config.yaml`. Unknown or
-duplicate names exit 2. Use `CUPT_HOME` to select a specific path.
+`~/.cupt/profiles/NAME` with a `config.yaml`. Unknown names exit 2.
+Use `CUPT_HOME` to select a specific path.
+
+`cupt profiles add NAME [--no-browser]` is interactive. It uses the same
+personal token or OAuth prompts as `auth` and always creates the named
+directory under `~/.cupt/profiles/`, regardless of the selected account.
+The new profile appears only after sign-in succeeds. Creation leaves the
+current selection unchanged. Names start with an ASCII letter or digit and
+may contain letters, digits, dots, hyphens and underscores. The reserved
+name `default`, invalid names, existing directories and non-interactive use
+exit 4 before authentication. The inventory flag `profiles --json` cannot
+be combined with `add`.
+
 When two or more profiles exist, unattended writes require a selection.
 An ambiguous invocation exits 4 before HTTP and lists locally cached users
 when available. Set `CUPT_PROFILE=<name>` to fix the script. An explicit

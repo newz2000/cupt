@@ -25,6 +25,9 @@ user impact are not listed.
 - **Breaking for multi-profile scripts** — non-interactive ClickUp writes
   without an explicit account exit 4 before any request. Set
   `CUPT_PROFILE=<name>`. Existing explicit `CUPT_HOME` selections still win.
+- Added `cupt profiles add NAME` for interactive sign-in with a personal
+  token or OAuth. Named accounts live under `~/.cupt/profiles/NAME/`.
+  The default account stays in `~/.cupt/`.
 - Added `profiles`, global `--profile` and stderr write attribution. Suppress
   the identity notice with `--quiet` or `CUPT_QUIET=1`.
 - Added verified `move` and `edit` commands. Both `add` and `edit` accept

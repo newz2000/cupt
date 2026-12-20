@@ -3,6 +3,7 @@
 import subprocess
 import sys
 from email.utils import formatdate
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -55,6 +56,8 @@ def test_shared_window_across_processes(clock):
     limiter.share("one")
     limiter.wait()
     assert clock == [9]
+    assert (Path.home() / ".cupt" / "limits.sqlite3").is_file()
+    assert not (Path.home() / ".cache" / "cupt").exists()
 
 
 def test_spread_tail_and_ignore_late_responses(clock):

@@ -62,9 +62,6 @@ msgstr ""
 msgid "5. Copy your Client ID and Client Secret"
 msgstr ""
 
-msgid "API Token is required"
-msgstr ""
-
 msgid "Active: {prefix}{task_id} — {name}"
 msgstr ""
 
@@ -135,9 +132,6 @@ msgid "Attachment has no download URL."
 msgstr ""
 
 msgid "Auth Method"
-msgstr ""
-
-msgid "Authenticate with ClickUp using OAuth"
 msgstr ""
 
 msgid "Authenticated"
@@ -1151,3 +1145,12 @@ msgstr "Anzahl der API-Anfragen dieses Befehls auf stderr ausgeben"
 
 msgid "Show this profile's local API requests without contacting ClickUp."
 msgstr "Lokale API-Anfragen dieses Profils ohne Verbindung zu ClickUp anzeigen."
+
+msgid "Authenticate with a personal API token or OAuth."
+msgstr "Mit persönlichem API-Token oder OAuth anmelden."
+
+msgid "Create a named profile with a personal API token or OAuth."
+msgstr "Ein benanntes Profil mit persönlichem API-Token oder OAuth erstellen."
+
+msgid "Created profile {name}. Use cupt --profile {name} status to check it."
+msgstr "Profil {name} erstellt. Mit cupt --profile {name} status überprüfen."

@@ -43,7 +43,7 @@ a refresh. `status` and `profiles` always check the user live. Use
 cached metadata and offline data. Usage history and cooldowns survive.
 
 CLI processes under one OS account share per-token reservations in
-`~/.cache/cupt/limits.sqlite3` using a token fingerprint. The initial budget
+`~/.cupt/limits.sqlite3` using a token fingerprint. The initial budget
 is 100 requests per minute. Server limit, remaining and reset headers refine
 it. cupt spaces the final 10% across the remaining window. HTTP 429 applies
 the longer of Retry-After and the reset delay, falling back to a minute.

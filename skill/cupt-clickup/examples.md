@@ -2,6 +2,11 @@
 
 ## Choose the account before working
 
+For a new account, have the user run `cupt profiles add bot` in their
+terminal. Option 2 accepts a personal token at a hidden prompt. Keep tokens
+out of chat and command arguments. The new configuration lives in
+`~/.cupt/profiles/bot/config.yaml`.
+
 ```bash
 cupt profiles
 export CUPT_PROFILE=bot   # replace bot with the listed name

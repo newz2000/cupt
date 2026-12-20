@@ -166,7 +166,7 @@ def test_auth_invalid_token_format():
 def test_auth_personal_token_success():
     runner = CliRunner()
     with patch("cupt.main.ConfigManager") as mock_config, patch(
-        "cupt.main.ClickUpClient"
+        "cupt.profiles.ClickUpClient"
     ):
         instance = mock_config.return_value
         instance.get.return_value = None  # No existing token

@@ -6,10 +6,10 @@ import sqlite3
 import threading
 from dataclasses import astuple, dataclass
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 from time import sleep, time
 from typing import Mapping, Optional
 
+from cupt.config import cupt_root
 from cupt.exceptions import APIError
 from cupt.storage import transaction
 
@@ -98,7 +98,7 @@ class RateLimiter:
     def share(self, credential: str) -> None:
         """Enable local CLI coordination using only the token fingerprint."""
         self._key = credential
-        self._path = Path.home() / ".cache" / "cupt" / "limits.sqlite3"
+        self._path = cupt_root() / "limits.sqlite3"
 
     def _change(self, operation):
         with self._lock:

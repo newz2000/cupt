@@ -15,6 +15,8 @@ EXAMPLES = re.findall(r"^\| `cupt ([^`]+)` \|", SKILL.read_text(), re.MULTILINE)
 
 def _command(example):
     args = shlex.split(example)
+    if args[:2] == ["profiles", "add"]:
+        return "profiles add"
     return (
         " ".join(args[:2])
         if args[0] in ("tag", "field", "dep", "time", "attach")
@@ -34,7 +36,11 @@ def test_reference_command(example, runner, mock_http):
     args = shlex.split(example)
     if command in ("start", "stop", "active"):
         args.insert(0, "--interactive")
-    result = runner.invoke(cli, args)
+    if command == "profiles add":
+        args.insert(0, "--interactive")
+    result = runner.invoke(
+        cli, args, input="2\npk_example\n" if command == "profiles add" else None
+    )
     assert result.exit_code == 0, (result.output, result.exception)
     writes = command in WRITE_COMMANDS and command not in ("done", "work")
     assert result.stderr.count("acted as Live (7)") == int(writes)
